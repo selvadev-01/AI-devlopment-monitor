@@ -5,6 +5,9 @@
 // Enemies only come from these objectives. Display and play only: nothing here touches the code.
 import * as THREE from 'three';
 import { glowSprite, ringTexture } from '../fx.js';
+import { Route } from './route.js';
+import { Radar } from './radar.js';
+import { nemesisOf } from './nemesis.js';
 
 const C = (hex) => new THREE.Color(hex);
 const RED = C('#ff4a3a');
@@ -31,6 +34,7 @@ export class Campaign {
     const host = this.t.engine.container;
     this.panel = document.createElement('div'); this.panel.className = 'obj-panel'; host.appendChild(this.panel);
     this.arrow = document.createElement('div'); this.arrow.className = 'obj-arrow'; host.appendChild(this.arrow);
+    this.radar = new Radar(this); // bottom left: the enemies and the final enemy
     this.marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), color: GOLD, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.t.root.add(this.marker);
     this.geo = new THREE.ConeGeometry(0.45, 1.5, 4); this.geo.rotateX(Math.PI / 2);
@@ -44,13 +48,40 @@ export class Campaign {
 
   // ------------------------------------------------------------------ objectives from Claude's moves
   start() {
-    this.radio('Pilot on the stick. Shadow Claude and protect its work.');
-    if (this.t.model.failing.size) this.boss(true);
-    else this.patrol();
+    // launch from the station: the route starts there
+    const t = this.t;
+    t.ship.position.copy(t.dockPoint());
+    t.shipPrev.copy(t.ship.position);
+    t.ring(() => t.ship.position, C('#bff3ff'), 2, 18 * this.s, 1.2);
+    this.route = new Route(this);
+    this.route.build();
+    this.briefRoute();
+    if (this.t.model.failing.size) this.radio(`${this.villain} holds the Front. Fly the route, then finish it there.`);
+    this.patrol();
   }
 
   patrol() {
-    this.set({ type: 'patrol', title: 'Patrol', text: 'Stand by. Your next objective comes with Claude\'s next move.' });
+    this.set({ type: 'patrol', title: 'Fly the route', text: 'Follow the flight plan to the Front. Claude\'s moves bring new objectives on the way.' });
+  }
+
+  get villain() { return nemesisOf(this.t.story?.constructor.id).name; }
+
+  /** The flight plan: start, waypoints, the Front. */
+  briefRoute() {
+    const n = this.route.ways.length;
+    this.g.showCard('Flight plan', `${n} waypoint${n === 1 ? '' : 's'} · Final battle at the Front`, `Start at the station. ${this.villain} waits at the end.`, '');
+    this.radio(n ? `Flight plan filed: ${n} waypoints, then the Front. Follow the gold line.` : 'Flight plan filed. Waypoints appear as Claude moves; the Front is marked in red.');
+  }
+
+  /** The pilot reached the Front. */
+  atFront() {
+    if (this.obj?.type === 'boss') { this.radio(`You made the Front. ${this.villain} is here. Hold until the tests report.`); return; }
+    if (this.t.model.failing.size) { this.boss(true); return; }
+    this.set({ type: 'hold', title: 'Hold the Front', text: `The final battle begins when Claude runs the tests. ${this.villain}'s scouts probe the line.`, target: () => this.route.stops.at(-1).pos });
+    const at = this.route.stops.at(-1).pos;
+    for (let i = 0; i < 2; i++) this.spawn({ owner: this.obj, centre: () => at, r: (16 + i * 8) * this.s, shootsAt: 'ship' });
+    this.g.showCard('The Front', 'Hold the line', 'The final battle starts with the tests', 'fail');
+    this.radio('At the Front. Hold here: the final battle comes when Claude runs the tests.');
   }
 
   set(o) {
@@ -63,8 +94,12 @@ export class Campaign {
     if (ev.kind === 'agent_start') { this.radio(`Wingmen inbound: ${ev.agentType || 'an escort'} joins your flight.`); return; }
     if (ev.agent) return; // wingmen fight on their own (see update)
     const boss = this.obj?.type === 'boss';
+    if (rec && ['read', 'edit', 'create'].includes(ev.kind) && this.route?.extend(rec.sys)) {
+      this.radio(`Route extended: waypoint ${this.route.ways.length} · ${rec.sys.name.split('/').slice(-2).join(' / ')}.`);
+    }
     switch (ev.kind) {
       case 'prompt':
+        if (!boss) { this.route?.build(true); this.briefRoute(); }
         if (!boss) this.set({ type: 'brief', title: 'New orders', text: `Claude's mission: “${String(ev.detail || '').slice(0, 90)}”` });
         this.radio('New orders from command. Stay close to Claude.');
         break;
@@ -119,19 +154,24 @@ export class Campaign {
   boss(lingering) {
     if (this.obj?.type === 'boss' && this.bossEnemy && !this.bossEnemy.dead) { this.radio('The boss is still out there. The tests decide.'); return; }
     if (this.obj) this.clearOwned(this.obj);
-    const anchor = this.t.testAnchor();
+    const anchor = this.route ? this.route.front().pos : this.t.testAnchor();
+    if (this.route && this.route.next()?.kind === 'way') { // the tests run before the route is flown: skip ahead
+      for (const st of this.route.ways) st.done = true;
+      this.route.progress();
+      this.radio('The tests are running. Skip the rest of the route: straight to the Front!');
+    }
     const at = anchor.lengthSq() > 1 ? anchor.clone().add(new THREE.Vector3(0, 12 * this.s, 0))
       : this.t.ship.position.clone().addScaledVector(this.p.fwd.lengthSq() ? this.p.fwd : new THREE.Vector3(0, 0, 1), 90 * this.s);
     const failing = this.t.model.failing.size;
     this.set({
-      type: 'boss', title: lingering ? `Bug Boss · ${failing} failing` : 'Boss: The Trial',
+      type: 'boss', title: lingering ? `Final Battle: ${this.villain} · ${failing} failing` : `Final Battle: ${this.villain}`,
       text: lingering ? 'Failing tests keep it alive. It falls when the tests pass.' : 'Claude is running the tests. Hold the line until they report.',
       target: () => (this.bossEnemy && !this.bossEnemy.dead ? this.bossEnemy.obj.position : at),
     });
     this.bossEnemy = this.spawn({ owner: this.obj, centre: () => at, r: 6 * this.s, hp: 40, boss: true, shootsAt: 'ship' });
     for (let i = 0; i < 3; i++) this.spawn({ owner: this.obj, centre: () => at, r: (18 + i * 6) * this.s, shootsAt: 'ship' });
     this.radio(lingering ? 'The bugs hold. A boss guards the failing tests.' : 'Claude is running the tests. Boss inbound!');
-    this.g.showCard('Boss battle', lingering ? 'The Bug Boss' : 'The Trial', 'The real test result decides its fate', 'fail');
+    this.g.showCard('Final battle', this.villain, 'At the Front. The real test result decides it', 'fail');
   }
 
   bossResult(ok, detail, failing) {
@@ -141,14 +181,15 @@ export class Campaign {
       this.g.showCard('Boss down', 'The tests pass', detail || '', 'ok');
       this.radio('Tests pass. The boss is destroyed. Outstanding, pilot.');
       this.p.score += 300;
-      this.set({ type: 'victory', title: 'Victory', text: 'The trial is won. Await Claude\'s next move.' });
-      this.t.anim.add(5, () => {}, () => { if (this.obj?.type === 'victory') this.patrol(); });
+      this.route?.finish();
+      this.set({ type: 'victory', title: 'Final battle won', text: `${this.villain} is beaten. Fly home to close the route.` });
+      this.t.anim.add(5, () => {}, () => { if (this.obj?.type === 'victory') this.home(); });
       return;
     }
     // it survives: back to full strength, with reinforcements
     if (this.bossEnemy && !this.bossEnemy.dead) this.bossEnemy.hp = this.bossEnemy.maxHp;
     else this.bossEnemy = this.spawn({ owner: this.obj, centre: () => this.obj.target(), r: 6 * this.s, hp: 40, boss: true, shootsAt: 'ship' });
-    this.obj.title = `Bug Boss · ${failing} failing`;
+    this.obj.title = `Final Battle: ${this.villain} · ${failing} failing`;
     this.obj.text = 'Failing tests keep it alive. It falls when the tests pass.';
     const at = this.bossEnemy.centre();
     for (let i = 0; i < 2; i++) this.spawn({ owner: this.obj, centre: () => at, r: (14 + i * 8) * this.s, shootsAt: 'ship' });
@@ -260,7 +301,16 @@ export class Campaign {
       }
       this.checkObjective(now);
     }
+    const hit = this.g.live ? null : this.route?.update(dt);
+    if (hit === 'way') {
+      const st = this.route.stops.filter((x) => x.kind === 'way' && x.done).at(-1);
+      this.g.showCard('Waypoint cleared', st.name, `${this.route.waysDone}/${this.route.ways.length} · +75 points`, 'ok');
+      this.g.award(10, 'waypoint', st.pos);
+      this.p.score += 75;
+      this.radio(this.route.next()?.kind === 'end' ? 'Last waypoint. Next stop: the Front.' : `Waypoint clear. Next: ${this.route.next()?.name}.`);
+    } else if (hit === 'front') this.atFront();
     this.drawGuide();
+    this.radar.draw(dt);
     if ((this.panelT += dt) > 0.25) { this.panelT = 0; this.renderPanel(); }
   }
 
@@ -298,7 +348,7 @@ export class Campaign {
         this.p.score += 100;
         this.radio('Intel secured. Good work.');
       } else {
-        this.g.showCard('Mission complete', 'Docked at the station', `${this.p.score} points · ${this.kills} kills`, 'ok');
+        this.g.showCard('Mission complete', this.route?.finished ? 'Route flown: start, Front, home' : 'Docked at the station', `${this.p.score} points · ${this.kills} kills`, 'ok');
         this.g.award(30, 'home');
         this.radio('Welcome home, pilot.');
       }
@@ -312,12 +362,14 @@ export class Campaign {
   /** A ring on the objective, and an arrow at the screen edge when it is off screen. */
   drawGuide() {
     const o = this.obj;
-    const target = o?.target?.();
+    const stop = this.route?.next();
+    const target = o?.target?.() || stop?.pos;
+    const hot = o?.type === 'boss' || o?.type === 'defend' || o?.type === 'hold' || (!o?.target && stop?.kind === 'end');
     if (!target) { this.marker.material.opacity = 0; this.arrow.hidden = true; return; }
     this.marker.position.copy(target);
-    this.marker.scale.setScalar((o.radius ? o.radius() : 10 * this.s) * 2);
+    this.marker.scale.setScalar((o?.radius ? o.radius() : 10 * this.s) * 2);
     this.marker.material.opacity = 0.35 + 0.25 * Math.sin(this.t.engine.now * 4);
-    this.marker.material.color.copy(o.type === 'boss' || o.type === 'defend' ? RED : GOLD);
+    this.marker.material.color.copy(hot ? RED : GOLD);
     const p = target.clone().project(this.t.engine.camera);
     const behind = p.z > 1;
     let x = behind ? -p.x : p.x; let y = behind ? -p.y : p.y;
@@ -326,7 +378,7 @@ export class Campaign {
     const w = this.t.engine.container.clientWidth; const h = this.t.engine.container.clientHeight;
     this.arrow.hidden = false;
     this.arrow.classList.toggle('edge', !on);
-    this.arrow.classList.toggle('hot', o.type === 'boss' || o.type === 'defend');
+    this.arrow.classList.toggle('hot', hot);
     this.arrow.style.left = `${((x + 1) / 2) * w}px`;
     this.arrow.style.top = `${((1 - y) / 2) * h}px`;
     this.arrow.style.setProperty('--rot', `${Math.atan2(-y, x)}rad`);
@@ -342,13 +394,17 @@ export class Campaign {
     if (o.type === 'boss' && this.bossEnemy && !this.bossEnemy.dead) bar = `<div class="op-bar boss"><i style="width:${Math.round((this.bossEnemy.hp / this.bossEnemy.maxHp) * 100)}%"></i></div><small>Boss ${this.bossEnemy.hp}/${this.bossEnemy.maxHp}</small>`;
     if (o.type === 'recon') bar = `<small>${Math.max(0, Math.ceil(o.until - this.t.engine.now))}s left</small>`;
     this.panel.dataset.type = o.type;
+    const route = this.route?.summary();
     this.panel.innerHTML = `<em>Objective</em><b>${esc(o.title)}</b><p>${esc(o.text)}</p>${bar}`
+      + (route ? `<small class="op-route">${esc(route)}</small>` : '')
       + `<div class="op-ship"><span>Hull</span><div class="op-bar hull"><i style="width:${this.hull}%"></i></div><span>${this.p.score} pts</span></div>`;
   }
 
   dispose() {
     for (const e of this.enemies) { e.obj.removeFromParent(); e.glow.material.dispose(); }
     this.enemies = [];
+    this.route?.dispose(); this.route = null;
+    this.radar.dispose();
     this.marker.removeFromParent(); this.marker.material.dispose();
     this.geo.dispose(); this.mat.dispose(); this.bossMat.dispose();
     this.panel.remove(); this.arrow.remove();

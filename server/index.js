@@ -8,9 +8,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { scanProject, toRel, moduleFor } from './scanner.js';
+import { scanProject, toRel, moduleFor, watchRelevant } from './scanner.js';
 import { normalizeHook } from './normalize.js';
-import { listSessions, sessionEvents, maxEventId } from './history.js';
+import { listSessions, sessionEvents, maxEventId, rotateLog } from './history.js';
 import { decideAlert, notifyOS, readSettings, writeSettings } from './alerts.js';
 import { Decisions, sameOrigin } from './decisions.js';
 import { summarizeSession } from './summary.js';
@@ -52,7 +52,6 @@ const keyOf = (root) => {
   return process.platform === 'win32' ? r.toLowerCase() : r;
 };
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
-const IGNORED_SEGMENTS = /(^|[\\/])(node_modules|\.git|dist|build|\.next|coverage|__pycache__|\.venv|data)([\\/]|$)/;
 
 let nextId = 1;
 let wss = null;
@@ -67,7 +66,10 @@ class Project {
   constructor(root) {
     this.root = path.resolve(root);
     this.key = keyOf(root);
+    const t0 = Date.now();
     this.graph = scanProject(this.root);
+    this.scanMs = Date.now() - t0;
+    this.nextScanAt = 0;
     this.events = [];
     this.modified = new Set();
     this.created = new Set();
@@ -81,18 +83,30 @@ class Project {
     log(`[monitor] project: ${this.root} (${this.graph.nodes.length} files, ${this.graph.edges.length} links)`);
     try {
       this.watcher = fs.watch(this.root, { recursive: true }, (_evt, filename) => {
-        if (!filename || IGNORED_SEGMENTS.test(filename)) return;
-        clearTimeout(this.rescanTimer);
-        this.rescanTimer = setTimeout(() => this.rescan(), 1200);
+        if (!filename || !watchRelevant(filename)) return; // only source changes can change the graph
+        this.queueRescan();
       });
     } catch (err) {
       log('[monitor] file watching unavailable:', err.message);
     }
   }
 
+  /**
+   * A full scan blocks the server (seconds on a big project) and Claude's hooks wait on it, so scans
+   * are spaced out by what they cost: at least 1.2 s after the last change, and 4x the last scan's
+   * time after it ended.
+   */
+  queueRescan() {
+    clearTimeout(this.rescanTimer);
+    this.rescanTimer = setTimeout(() => this.rescan(), Math.max(1200, this.nextScanAt - Date.now()));
+  }
+
   rescan() {
     const prev = this.graph;
+    const t0 = Date.now();
     const next = scanProject(this.root);
+    this.scanMs = Date.now() - t0;
+    this.nextScanAt = Date.now() + this.scanMs * 4;
     const sig = (g) => g.nodes.length + ':' + g.edges.length + ':' + g.nodes.reduce((s, n) => s + n.loc, 0);
     this.graph = next;
     if (sig(prev) !== sig(next)) send(this.key, { type: 'graph', graph: next, reset: false, summary: this.summary() });
@@ -523,6 +537,10 @@ export function startServer({ port = 7777, project, dataDir, silent = false } = 
   DATA_DIR = dir;
   fs.mkdirSync(dir, { recursive: true });
   LOG_FILE = path.join(dir, 'events.jsonl');
+  const rotate = () => { try { if (rotateLog(LOG_FILE)) log('[monitor] event log trimmed to the latest sessions'); } catch (e) { log('[monitor] log rotate:', e.message); } };
+  rotate(); // the log only grows: keep it to the latest sessions
+  const rotateTimer = setInterval(rotate, 60 * 60 * 1000);
+  rotateTimer.unref();
   nextId = Math.max(nextId, maxEventId(LOG_FILE) + 1); // ids stay unique across restarts
 
   const server = http.createServer(handler);
@@ -547,6 +565,7 @@ export function startServer({ port = 7777, project, dataDir, silent = false } = 
       resolve({
         port,
         close: () => new Promise((done) => {
+          clearInterval(rotateTimer);
           for (const p of projects.values()) p.close();
           for (const c of wss.clients) c.terminate();
           wss.close();

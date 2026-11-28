@@ -2,7 +2,7 @@
   "name": "ai-dev-monitor",
   "displayName": "AI Dev Monitor",
   "description": "See what Claude Code is doing, live: a 3D view (Neural or Galaxy) of your project with every file Claude reads, edits and tests, its subagents, needs-you alerts, session summaries and token cost.",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "publisher": "selvadev",
   "license": "MIT",
   "icon": "icon.png",

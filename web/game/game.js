@@ -11,6 +11,8 @@ import { glowSprite, makeLabel } from '../fx.js';
 import { PilotGame } from './pilot.js';
 import { FEEL, TONES, tierFor, Throttle, Sfx } from './feel.js';
 import { newMission, step, decide, ending } from './chapters.js';
+import { newNemesis, nemesisStep, nemesisOf } from './nemesis.js';
+import { Villain } from './villain.js';
 
 const STORE = 'adm-game';
 const C = (hex) => new THREE.Color(hex);
@@ -31,6 +33,8 @@ export const ACHIEVEMENTS = [
   { id: 'exterminator', title: 'Exterminator', text: 'Turned failing tests green three times.' },
   { id: 'night_owl', title: 'Night Owl', text: 'Worked past midnight.' },
   { id: 'ace', title: 'Ace Pilot', text: 'Defended a world from the cockpit.' },
+  { id: 'nemesis', title: 'Nemesis Slain', text: 'Destroyed the villain born from failing tests.' },
+  { id: 'old_foe', title: 'Old Foe', text: 'Destroyed a nemesis that had escaped you before.' },
 ];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -38,8 +42,12 @@ const levelOf = (xp) => { let l = 1; while (xp >= 100 * l ** 1.5) { xp -= 100 * 
 const rankOf = (level) => RANKS[Math.min(RANKS.length - 1, Math.floor((level - 1) / 3))];
 
 function loadCareer() {
-  const base = { xp: 0, unlocked: {}, missions: 0, fixes: 0, pilotBest: 0 };
-  try { return { ...base, ...JSON.parse(localStorage.getItem(STORE) || '{}') }; } catch { return base; }
+  const base = { xp: 0, unlocked: {}, missions: 0, fixes: 0, pilotBest: 0, nemesis: newNemesis() };
+  try {
+    const c = { ...base, ...JSON.parse(localStorage.getItem(STORE) || '{}') };
+    c.nemesis = { ...newNemesis(), ...c.nemesis };
+    return c;
+  } catch { return base; }
 }
 
 export class GameLayer {
@@ -66,6 +74,36 @@ export class GameLayer {
     window.addEventListener('keydown', this.onKey, true);
     this.renderHud();
     this.syncDecisions();
+    if (this.nemesis.active) this.villainFor().play({ kind: 'show', level: this.nemesis.level, hp: this.nemesis.hp }); // mid-fight after a reload
+  }
+
+  // ------------------------------------------------------------------ the nemesis (nemesis.js, villain.js)
+  /** The persistent villain; a replay fights a throwaway copy so it never changes the real one. */
+  get nemesis() { return this.engine.replaying ? (this.replayNemesis ??= newNemesis()) : this.career.nemesis; }
+
+  /** The villain on screen, in the shape of the story being told. */
+  villainFor() {
+    const story = this.t.story?.constructor.id;
+    if (this.villain && this.villain.spec !== nemesisOf(story)) { this.villain.dispose(); this.villain = null; }
+    this.villain ??= new Villain(this.t, story);
+    return this.villain;
+  }
+
+  /** A nemesis moment: the villain acts, the captain's log tells it, the mission remembers it. */
+  onNemesis(mo) {
+    this.villainFor().play(mo);
+    const tone = { rise: 'fail', return: 'fail', grow: 'fail', wound: 'edit', fall: 'ok' }[mo.kind] || 'plain';
+    this.t.log?.say(mo.line, tone);
+    if (mo.kind === 'rise' || mo.kind === 'return') this.m.nemesisReturned = mo.kind === 'return';
+    if (mo.kind === 'wound') this.award(12, 'wound', this.villain.pos);
+    if (mo.kind === 'escape') this.m.flags.add('escaped');
+    if (mo.kind === 'fall') {
+      this.m.flags.add('slain');
+      this.award(60 + mo.levelBefore * 20, 'nemesis', this.villain.pos);
+      this.unlock('nemesis');
+      if (this.m.nemesisReturned) this.unlock('old_foe');
+    }
+    if (!this.engine.replaying) this.save();
   }
 
   // ------------------------------------------------------------------ DOM
@@ -188,6 +226,10 @@ export class GameLayer {
     if (!this.m.n && ev.kind !== 'prompt') this.m.n = 1; // the page opened mid-mission
     if (!ev.agent && ev.detail && !['notify', 'session'].includes(ev.kind)) this.claudeNow = String(ev.detail).slice(0, 70);
     this.pilot.onEvent(ev, meta, rec); // pilot mode: Claude's moves are the objectives
+    const story = this.t.story?.constructor.id;
+    const lvl = this.nemesis.level;
+    const mo = nemesisStep(this.nemesis, ev, story, { onFailing: Boolean(rec && this.t.model.failing.has(rec.id)) });
+    if (mo) { mo.levelBefore = lvl; this.onNemesis(mo); }
     const fb = tierFor(ev);
     if (fb) this.feedback(fb.tier, rec?.world || scout?.obj?.position || this.t.ship.position, fb.tone);
     // anything but a notice means the user answered / Claude moved on: close the waiting scenes
@@ -234,7 +276,8 @@ export class GameLayer {
       case 'test_result':
         if (ev.ok) {
           const first = this.m.testRuns <= 1 && !this.m.failedOnce; // failedOnce is kept by chapters.js
-          this.showCard('The trial', 'Victory', ev.detail || '', 'ok');
+          if (mo?.kind === 'fall') this.showCard('The trial · Victory', `${nemesisOf(story).name} falls`, mo.line, 'ok');
+          else this.showCard('The trial', 'Victory', ev.detail || '', 'ok');
           this.award(first ? 150 : 100, first ? 'flawless' : 'victory');
           if (first) this.unlock('flawless');
           if (this.m.failedOnce) {
@@ -243,7 +286,10 @@ export class GameLayer {
             if (this.career.fixes >= 3) this.unlock('exterminator');
           }
         } else {
-          this.showCard('The trial', 'Defeat. Regroup.', ev.detail || '', 'fail');
+          const name = nemesisOf(story).name;
+          const title = { rise: `${name} rises`, return: `${name} returns`, grow: `${name} grows stronger` }[mo?.kind];
+          if (title) this.showCard(`The trial · Defeat · ${name} Lv ${mo.level}`, title, mo.line, 'fail');
+          else this.showCard('The trial', 'Defeat. Regroup.', ev.detail || '', 'fail');
           this.breakCombo();
           this.award(10, 'courage');
         }
@@ -399,7 +445,7 @@ export class GameLayer {
     const mins = Math.max(1, Math.round((Date.now() - m.start) / 60000));
     const ach = m.unlockedNow.map((id) => ACHIEVEMENTS.find((a) => a.id === id)?.title).filter(Boolean);
     const { level } = levelOf(this.career.xp);
-    const end = ending(m);
+    const end = ending(m, this.t.story?.constructor.id);
     this.report.innerHTML = `
       <small>Mission ${m.n} · Epilogue</small>
       <h2>${esc(end.title)}</h2>
@@ -457,12 +503,17 @@ export class GameLayer {
       t.ring(() => t.ship.position, C('#bff3ff'), 2, 14 * t.shipScaleNow, 1.6);
     }
     this.pilot.update(dt, time);
+    if (this.villain) {
+      if (this.villain.spec !== nemesisOf(t.story?.constructor.id) && this.nemesis.active) this.villainFor().play({ kind: 'show', level: this.nemesis.level, hp: this.nemesis.hp }); // the tale turned mid-fight
+      this.villain.update(dt, time);
+    }
   }
 
   dispose() {
     window.removeEventListener('keydown', this.onKey, true);
     this.ordersEl.remove();
     this.pilot.dispose();
+    this.villain?.dispose();
     this.closeGates();
     this.closeHolo();
     this.sfx.dispose();

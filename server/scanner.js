@@ -109,6 +109,17 @@ export function toRel(root, file) {
   return rel.split(path.sep).join('/');
 }
 
+/**
+ * Whether a change the file watcher reports can change the graph: a source file (or a folder) outside
+ * the ignored folders. Renders, images, logs and build output must not trigger a full rescan.
+ */
+export function watchRelevant(rel) {
+  const parts = String(rel).split(/[\\/]/).filter(Boolean); // fs.watch gives backslashes on Windows
+  for (const d of parts) if (IGNORE_DIRS.has(d) || (d.startsWith('.') && d !== '.github')) return false;
+  const ext = path.extname(parts.at(-1) || '').toLowerCase();
+  return ext === '' || CODE_EXT.has(ext);
+}
+
 // Module = first meaningful folder (skips a leading src/app/lib so "src/api/x.ts" -> "api").
 export function moduleOf(rel) {
   const parts = rel.split('/');

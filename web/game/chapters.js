@@ -9,6 +9,8 @@
 // Flags link the chapters: an earlier moment (a failed trial, a refused clearance, a fleet launched)
 // changes how a later chapter is told. Allow and Deny are worth the same; the game never pays for one.
 
+import { fill } from './nemesis.js';
+
 const quote = (s, n = 110) => `“${String(s || '').slice(0, n)}”`;
 
 export const CHAPTERS = [
@@ -44,6 +46,8 @@ export const CHAPTERS = [
 
 /** How a mission ends: the first ending whose test passes. */
 export const ENDINGS = [
+  { id: 'slayer', title: '{name} Falls', text: 'It rose from the failing tests. The tests passed, and it is gone.', when: (m) => m.flags.has('slain') },
+  { id: 'escaped', title: 'It Got Away', text: '{name} escaped into the dark with the tests still failing. It will be back, stronger.', when: (m) => m.flags.has('escaped') && m.flags.has('failed') },
   { id: 'flawless', title: 'Flawless Voyage', text: 'The tests passed on the first run.', when: (m) => m.flags.has('passed') && !m.failedOnce },
   { id: 'comeback', title: 'Hard-Won Dawn', text: 'The tests failed, then passed.', when: (m) => m.flags.has('passed') },
   { id: 'unfinished', title: 'Unfinished Business', text: 'Failing tests are still out there.', when: (m) => m.flags.has('failed') },
@@ -105,4 +109,8 @@ export function decide(m, item, answer) {
   return line;
 }
 
-export function ending(m) { return ENDINGS.find((e) => e.when(m)); }
+/** The ending of a mission; {name} in it is the story's nemesis (nemesis.js). */
+export function ending(m, story = 'explorer') {
+  const e = ENDINGS.find((x) => x.when(m));
+  return { ...e, title: fill(e.title, story), text: fill(e.text, story) };
+}

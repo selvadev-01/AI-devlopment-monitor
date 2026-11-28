@@ -62,7 +62,7 @@ export class ExplorerStory {
         if (!rec) break;
         t.boost(rec, COL.edit, 1, 3.2);
         t.constructionRing(rec);
-        (meta.dependents || []).forEach((dep, i) => {
+        (meta.dependents || []).slice(0, 12).forEach((dep, i) => { // a hub file can have hundreds: lanes to the first dozen tell it
           const d = t.records.get(dep);
           if (d) t.hyperlane(rec, d, COL.edit, 0.5 + i * 0.15);
         });

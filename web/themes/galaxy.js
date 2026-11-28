@@ -8,6 +8,7 @@ import { displayName } from '../model.js';
 import { makeTrail } from './neural.js';
 import { CaptainsLog } from './story.js';
 import { storyById, DEFAULT_STORY } from './stories/index.js';
+import { SceneDirector } from './scenes.js';
 import { AutoDirector, AUTO_ID } from './stories/auto.js';
 import { GameLayer } from '../game/game.js';
 
@@ -16,6 +17,7 @@ const STREAKS = 140;          // warp star streaks around the ship
 const TEST_MODULES = ['tests', 'test', '__tests__', 'spec', 'specs', 'e2e'];
 const SCALE = 1.7; // planet size + orbit radius multiplier, keeps planets readable from the overview
 const LITE_FILES = 300; // Lite "auto": projects with more files than this draw idle files as stars
+const LITE_ORBITS = 36;   // Lite mode: orbit rings drawn per star system at most
 const HOVER_HOLD = 3;   // seconds a hovered star stays a planet after the pointer leaves
 
 // Lite mode: every idle file is one point of light, all in a single draw call
@@ -123,10 +125,10 @@ const PLANET_FRAG = /* glsl */`
       col = mix(col, col * vec3(0.55, 0.4, 0.4), uInfest * 0.5);
       col += uInfestCol * vein * pulse * uInfest * 1.6;
     }
-    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    float rim = pow(clamp(1.0 - dot(N, V), 0.0, 1.0), 3.0); // clamped: dot can pass 1.0 and pow(<0) is NaN, which bloom spreads to black
     col += uA * rim * (0.1 + day * 0.55);
     // atmosphere: a soft limb glow in the world's own air colour, strongest on the lit side
-    float limb = pow(1.0 - max(dot(N, V), 0.0), 2.2);
+    float limb = pow(clamp(1.0 - dot(N, V), 0.0, 1.0), 2.2);
     col += mix(uAtmo, vec3(0.45, 0.75, 1.0), uBarren * alive) * limb * mix(uAtmoAmt, 0.04 + alive * 0.6, uBarren) * (0.15 + day * 0.85);
     // sun glint on water (blue-dominant texels only)
     float water = smoothstep(0.02, 0.12, base.b - max(base.r, base.g * 0.9));
@@ -223,7 +225,8 @@ export class GalaxyTheme {
     this.layoutSystems();
     this.home.position.set(0, this.galaxyR * 0.85, this.galaxyR * 0.9);
 
-    this.root.add(new THREE.AmbientLight(0x8090b0, 0.5));
+    this.ambient = new THREE.AmbientLight(0x8090b0, 0.5);
+    this.root.add(this.ambient);
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(0.3, 1, 0.2);
     this.root.add(sun);
@@ -235,6 +238,7 @@ export class GalaxyTheme {
     this.root.add(this.stars);
     this.buildNebulae();
     this.buildCore();
+    this.scenery = new SceneDirector(this); // every story has its own sky, weather and signature effect
 
     for (const sys of this.systems.values()) this.buildSystem(sys);
     // Big projects: one label per top folder (its slice of the disc) for the far view.
@@ -316,12 +320,28 @@ export class GalaxyTheme {
   showStory(id, quiet = false, why = '') {
     const Story = storyById(id);
     if (!this.story || this.story.constructor !== Story) {
+      const first = !this.story;
       this.story?.detach();
       this.story = new Story(this);
       this.story.attach();
+      this.scenery.set(Story.id, first); // the scene cross-fades; the first one just appears
+      if (!first && !quiet && !this.game) this.storyCard(Story, why); // in game mode the chapter card speaks; one title at a time
       if (!quiet) this.log.say(`The tale turns: ${Story.title}. ${why ? `(Auto: ${why}.)` : Story.blurb}`, 'plain');
     }
     this.engine.onStoryShown?.(Story.id, Boolean(this.auto));
+  }
+
+  /** A title card across the stage when the tale turns: the story's name and why. */
+  storyCard(Story, why) {
+    this.card?.remove();
+    const el = document.createElement('div');
+    el.className = `story-card story-card-${Story.id}`;
+    const h = document.createElement('strong'); h.textContent = Story.title;
+    const p = document.createElement('span'); p.textContent = why ? `Auto: ${why}` : Story.blurb;
+    el.append(h, p);
+    this.engine.container.appendChild(el);
+    this.card = el;
+    el.addEventListener('animationend', () => { el.remove(); if (this.card === el) this.card = null; });
   }
 
   /**
@@ -401,6 +421,7 @@ export class GalaxyTheme {
 
   buildNebulae() {
     const tints = ['#2a8f9e', '#6b3fa0', '#2b4fa8', '#9a3f86', '#1f7a6a', '#4a3aa0'];
+    this.nebulae = [];
     tints.forEach((tint, i) => {
       const m = new THREE.SpriteMaterial({ map: nebulaTexture(i + 1), color: tint, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false }); // faint: deep space stays black
       const s = new THREE.Sprite(m);
@@ -408,6 +429,7 @@ export class GalaxyTheme {
       s.position.set(Math.cos(a) * this.galaxyR * 0.7, -30 + i * 6, Math.sin(a) * this.galaxyR * 0.7);
       s.scale.setScalar(this.galaxyR * (1.6 + hash('n' + i)));
       this.root.add(s);
+      this.nebulae.push(s);
     });
   }
 
@@ -419,12 +441,12 @@ export class GalaxyTheme {
     const R = this.galaxyR * 1.12;
     const mat = new THREE.ShaderMaterial({
       uniforms: {
-        uMap: { value: loadTex('galaxy_disc') }, uDust: { value: dustTexture() }, uBright: { value: 0.32 }, // dim: the spiral arms carry the shape
+        uMap: { value: loadTex('galaxy_disc') }, uDust: { value: dustTexture() }, uBright: { value: 0.32 }, uTint: { value: new THREE.Color(1, 1, 1) }, // dim: the spiral arms carry the shape; the tint is the story's scene
         uRep: { value: (2 * R) / 70 }, // one dust tile per ~70 world units
       },
       vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */`
-        uniform sampler2D uMap; uniform sampler2D uDust; uniform float uBright; uniform float uRep; varying vec2 vUv;
+        uniform sampler2D uMap; uniform sampler2D uDust; uniform float uBright; uniform vec3 uTint; uniform float uRep; varying vec2 vUv;
         void main() {
           // a light blur of the 1024px photo hides its JPEG blocks up close
           vec2 px = vec2(0.75 / 1024.0);
@@ -439,7 +461,7 @@ export class GalaxyTheme {
           c += vec3(1.0, 0.95, 0.88) * speck * smoothstep(0.03, 0.25, lum) * 0.9;
           float r = length(vUv - 0.5) * 2.0;
           float fade = 1.0 - smoothstep(0.72, 0.98, r);   // soft round edge, hides the square corners
-          c *= uBright * fade;
+          c *= uBright * fade * uTint;
           // keep the bright core from blowing out under bloom
           c = c / (1.0 + max(max(c.r, c.g), c.b) * 0.35);
           gl_FragColor = vec4(c, 1.0);
@@ -582,8 +604,12 @@ export class GalaxyTheme {
     // one merged orbit line per star system (instead of one per file)
     for (const sys of this.systems.values()) {
       sys.orbits?.removeFromParent(); sys.orbits?.geometry.dispose(); sys.orbits?.material.dispose();
-      const recs = [...this.records.values()].filter((r) => r.sys === sys);
-      if (!recs.length) continue;
+      const all = [...this.records.values()].filter((r) => r.sys === sys).sort((a, b) => a.orbit - b.orbit);
+      if (!all.length) continue;
+      // a system of a thousand files would draw a thousand rings and turn into a white disc: a few
+      // dozen, spread from the inner orbit to the outer one, give the same shape (active planets
+      // still draw their own ring)
+      const recs = all.length <= LITE_ORBITS ? all : Array.from({ length: LITE_ORBITS }, (_, i) => all[Math.round((i / (LITE_ORBITS - 1)) * (all.length - 1))]);
       const SEG = 48;
       const pos = new Float32Array(recs.length * SEG * 6);
       recs.forEach((r, k) => {
@@ -953,7 +979,7 @@ export class GalaxyTheme {
     this.shake = Math.max(this.shake, 0.3); // the jump kicks in
     this.flash(COL.white);
     this.ring(() => this.ship.position, COL.engine, 2, 9 * this.shipScaleNow, 0.8);
-    this.shot = { t: 0, dur: 9, fn: (s, dt, cam, ctl) => this.chaseShot(dt, cam, ctl) };
+    if (!this.holding()) this.shot = { t: 0, dur: 9, fn: (s, dt, cam, ctl) => this.chaseShot(dt, cam, ctl) };
   }
 
   /** Chase cam: behind and above the ship, looking past its nose. Ends when the jump does. */
@@ -1006,6 +1032,7 @@ export class GalaxyTheme {
     for (const p of points) rad = Math.max(rad, p.distanceTo(c));
     const cp = this.engine.camera.position;
     const az0 = Math.atan2(cp.z - c.z, cp.x - c.x);
+    if (this.holding()) return;
     this.shot = {
       t: 0, dur: 7.5,
       fn: (s, dt, cam, ctl) => {
@@ -1018,6 +1045,9 @@ export class GalaxyTheme {
       },
     };
   }
+
+  /** A shot that must play out (the nemesis rising or falling) is not cut by Claude's next move. */
+  holding() { return Boolean(this.shot?.hold && this.shot.t < this.shot.dur); }
 
   /**
    * Directed camera, called by the engine every frame before its own follow. Returns true while a
@@ -1449,6 +1479,10 @@ export class GalaxyTheme {
     }
     for (const rec of this.records.values()) {
       rec.angle += rec.speed * dt;
+      if (this.lite && !rec.mesh.visible && !rec.destroyed) { // a star in Lite mode: only its position, no matrices or uniforms
+        rec.world.set(Math.cos(rec.angle) * rec.orbit, 0, Math.sin(rec.angle) * rec.orbit).applyMatrix4(rec.sys.group.matrixWorld);
+        continue;
+      }
       this.placePlanet(rec);
       rec.mesh.rotation.y += dt * 0.3;
       rec.boost = Math.max(0, rec.boost - dt / rec.decay);
@@ -1504,6 +1538,7 @@ export class GalaxyTheme {
       const rank = (l) => (l.userData.always ? 4 : l.userData.scout ? 3 : l.userData.top ? 2 : active.has(l.userData.module) ? 1 : 0);
       declutterLabels([...this.labels, ...this.scouts.tags].sort((a, b) => rank(b) - rank(a)), this.engine.camera, this.engine.container.clientWidth, this.engine.container.clientHeight);
     }
+    this.scenery.update(dt, t);
     this.sky.position.copy(this.engine.camera.position);
     this.disc.rotation.z += dt * 0.004; // the disc turns slowly with the arms
     this.stars.rotation.y += dt * 0.0015;
@@ -1511,6 +1546,8 @@ export class GalaxyTheme {
 
   dispose() {
     this.anim.clear();
+    this.scenery?.dispose();
+    this.card?.remove();
     this.story = null; // its objects live under root and go with it
     this.game?.dispose(); this.game = null;
     this.log?.dispose();

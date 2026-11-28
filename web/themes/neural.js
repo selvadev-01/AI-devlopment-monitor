@@ -427,7 +427,8 @@ export class NeuralTheme {
         this.boost(rec, COL.edit, 1, 3.2);
         this.popScale(rec, 1.6);
         (meta.dependents || []).forEach((dep, i) => {
-          this.pulse(ev.file, dep, COL.edit, 0.35 + i * 0.12, () => this.boost(this.records.get(dep), COL.edit, 0.75, 1.8));
+          // a hub file can have hundreds of dependents: pulses to the first 30, a tint on every edge
+          if (i < 30) this.pulse(ev.file, dep, COL.edit, 0.35 + i * 0.12, () => this.boost(this.records.get(dep), COL.edit, 0.75, 1.8));
           this.tintEdgeFor(dep, ev.file, COL.edit, 2.4);
         });
         break;

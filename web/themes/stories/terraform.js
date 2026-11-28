@@ -32,14 +32,13 @@ export class TerraformStory {
 
   // ------------------------------------------------------------------ lifecycle
   attach() {
-    this.prevSky = this.t.sky.material.color.clone();
     this.barren = 0; // fades the whole galaxy to rock over a second
     this.tick = 1;
   }
 
   detach() {
     const t = this.t;
-    t.sky.material.color.copy(this.prevSky);
+    t.scenery.skyDim = 0;
     for (const rec of t.records.values()) {
       const u = rec.mat.uniforms;
       u.uBarren.value = 0; u.uLife.value = 0; u.uCity.value = 0;
@@ -224,7 +223,7 @@ export class TerraformStory {
     }
     this.night += Math.sign(this.nightWant - this.night) * Math.min(Math.abs(this.nightWant - this.night), dt * 0.3);
     // the sky dims a little at night
-    t.sky.material.color.copy(this.prevSky).multiplyScalar(1 - this.night * 0.35);
+    t.scenery.skyDim = this.night * 0.35;
     for (const rec of t.records.values()) {
       const u = rec.mat.uniforms;
       u.uBarren.value = this.barren;

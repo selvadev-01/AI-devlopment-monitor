@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { readLines } from './jsonl.js';
 
 // USD per million tokens: input, output, 5-minute cache write, 1-hour cache write, cache read.
 // Anthropic API list prices. Claude Pro/Max subscribers do not pay per token, so the UI calls this
@@ -60,35 +61,39 @@ export function costOf(model, t, speed) {
 }
 
 // ---------------------------------------------------------------- transcript reading
-const files = new Map(); // path -> { offset, size, recs: Map(message id -> rec) }
+const files = new Map(); // path -> { offset, size, recs: Map(message id -> rec), timer }
+// Bytes parsed per call (~100 ms). A big transcript (hundreds of MB) is caught up in the background,
+// a chunk at a time, so the server never stalls Claude's hooks while it reads one.
+const BUDGET = 8 * 1024 * 1024;
+
+function catchUp(file, c) {
+  const r = readLines(file, c.offset, BUDGET, (line) => {
+    if (!line.includes('"usage"')) return;
+    let o; try { o = JSON.parse(line); } catch { return; }
+    const m = o.message;
+    if (o.type !== 'assistant' || !m?.usage || !m.model || m.model.startsWith('<')) return;
+    c.recs.set(m.id || o.uuid, { ts: Date.parse(o.timestamp) || 0, model: m.model, speed: m.usage.speed, t: tokensOf(m.usage) });
+  });
+  c.offset = r.offset;
+  c.size = r.size;
+  if (!r.done && !c.timer) {
+    c.timer = setTimeout(() => { c.timer = null; if (files.get(file) === c) catchUp(file, c); }, 20);
+    c.timer.unref?.();
+  }
+}
 
 /** Billed responses in a transcript, one per API message (a message spans several lines). */
 export function readTranscript(file) {
   let st;
   try { st = fs.statSync(file); } catch { return []; }
   let c = files.get(file);
-  if (!c || st.size < c.size) c = { offset: 0, size: 0, recs: new Map() }; // new or rewritten
-  if (st.size > c.offset) {
-    const fd = fs.openSync(file, 'r');
-    try {
-      const buf = Buffer.alloc(st.size - c.offset);
-      fs.readSync(fd, buf, 0, buf.length, c.offset);
-      const end = buf.lastIndexOf(10); // only whole lines; a torn last line is read next time
-      if (end >= 0) {
-        for (const line of buf.subarray(0, end).toString('utf8').split('\n')) {
-          if (!line.includes('"usage"')) continue;
-          let o; try { o = JSON.parse(line); } catch { continue; }
-          const m = o.message;
-          if (o.type !== 'assistant' || !m?.usage || !m.model || m.model.startsWith('<')) continue;
-          c.recs.set(m.id || o.uuid, { ts: Date.parse(o.timestamp) || 0, model: m.model, speed: m.usage.speed, t: tokensOf(m.usage) });
-        }
-        c.offset += end + 1;
-      }
-    } finally { fs.closeSync(fd); }
+  if (!c || st.size < c.size) { // new or rewritten
+    if (c?.timer) clearTimeout(c.timer);
+    c = { offset: 0, size: 0, recs: new Map(), timer: null };
+    files.set(file, c);
+    if (files.size > 400) { const old = files.keys().next().value; clearTimeout(files.get(old)?.timer); files.delete(old); }
   }
-  c.size = st.size;
-  files.set(file, c);
-  if (files.size > 400) files.delete(files.keys().next().value);
+  if (st.size > c.offset && !c.timer) catchUp(file, c); // a running catch-up continues on its own
   return [...c.recs.values()];
 }
 

@@ -31,12 +31,6 @@ export class WeaverStory {
   // ------------------------------------------------------------------ lifecycle
   attach() {
     const t = this.t;
-    this.prevSky = t.sky.material.color.clone();
-    this.prevDisc = t.disc.material.uniforms.uBright.value;
-    this.prevSpin = t.engine.controls.autoRotateSpeed;
-    t.sky.material.color.set(0x5f6890);                 // deep indigo night
-    t.disc.material.uniforms.uBright.value = this.prevDisc * 0.6;
-    t.engine.controls.autoRotateSpeed = 0.12;           // a slower drift
     t.shakeScale = 0;                                   // nothing shakes at the loom
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_THREADS * 6), 3));
@@ -50,9 +44,6 @@ export class WeaverStory {
 
   detach() {
     const t = this.t;
-    t.sky.material.color.copy(this.prevSky);
-    t.disc.material.uniforms.uBright.value = this.prevDisc;
-    t.engine.controls.autoRotateSpeed = this.prevSpin;
     t.shakeScale = 1;
     this.threads.removeFromParent(); this.threads.geometry.dispose(); this.threads.material.dispose();
     for (const s of this.stars.values()) this.dropStar(s);

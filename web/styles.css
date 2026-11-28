@@ -226,6 +226,10 @@ li:hover > .open-btn, li.sel > .open-btn, .open-btn:focus-visible { opacity: 1; 
 .css2d > .callout { z-index: 100000 !important; } /* always above module labels */
 .module-label.dim { opacity: .5; border-left-color: color-mix(in srgb, var(--c) 50%, transparent); }
 .module-label.top { font-size: 13px; font-weight: 600; letter-spacing: .16em; padding: 4px 10px; opacity: .95; border-left-width: 2px; }
+.nemesis-label { display: grid; gap: 4px; min-width: 150px; opacity: 1; border-left-width: 2px; background: rgba(5, 4, 8, .72); }
+.nemesis-label b { font-weight: 600; letter-spacing: .14em; }
+.nemesis-label i { display: block; height: 3px; background: color-mix(in srgb, var(--c) 18%, transparent); }
+.nemesis-label u { display: block; height: 100%; background: var(--c); box-shadow: 0 0 8px var(--c); transition: width .5s ease-out; }
 .callout { --c: var(--read); position: relative; transform: translate(0, -34px); font: 500 12px var(--mono); color: #fff; white-space: nowrap; background: rgba(6, 9, 14, .94); border: 1px solid color-mix(in srgb, var(--c) 70%, transparent); box-shadow: 0 6px 18px rgba(0, 0, 0, .5); padding: 8px 12px; border-radius: 4px; transition: opacity .3s; }
 .callout::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: 26px; background: linear-gradient(var(--c), transparent); }
 .callout b { color: var(--c); font-weight: 600; margin-right: 8px; letter-spacing: .06em; }
@@ -340,6 +344,19 @@ li:hover > .open-btn, li.sel > .open-btn, .open-btn:focus-visible { opacity: 1; 
 @keyframes story-red { 0%, 24%, 48% { opacity: 1; } 12%, 36% { opacity: .25; } 100% { opacity: 0; } }
 @media (max-width: 760px) { .story-log { bottom: 12px; } .story-text { font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) { .story-caret, .stage.story-red::after, .stage.story-green::after { animation: none; opacity: 0; } .story-log { transition: none; } }
+/* story title card: the tale turns (each story its own accent) */
+.story-card { --acc: #cfe0ff; position: absolute; left: 50%; top: 56%; z-index: 3; pointer-events: none; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; padding: 14px 28px; max-width: min(560px, calc(100% - 32px)); text-align: center; animation: story-card 3.4s ease-out forwards; }
+.story-card strong { font-size: clamp(22px, 3.2vw, 34px); letter-spacing: 0.32em; text-transform: uppercase; font-weight: 600; color: var(--acc); text-shadow: 0 0 18px color-mix(in srgb, var(--acc) 70%, transparent); }
+.story-card span { font-size: 13px; color: color-mix(in srgb, var(--acc) 55%, #e8ecf4); opacity: 0.85; }
+.story-card::before, .story-card::after { content: ''; height: 1px; width: 100%; background: linear-gradient(90deg, transparent, var(--acc), transparent); }
+.story-card::before { order: -1; }
+.story-card-bughunt { --acc: #8dff5a; }
+.story-card-armada { --acc: #ffb347; }
+.story-card-terraform { --acc: #7dffc4; }
+.story-card-weaver { --acc: #ffd98a; }
+@keyframes story-card { 0% { opacity: 0; transform: translateX(-50%) scale(1.08); filter: blur(6px); } 15% { opacity: 1; transform: translateX(-50%) scale(1); filter: none; } 75% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes story-card-fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .story-card { animation-name: story-card-fade; } }
 
 /* ---------------------------------------------------------------- ship switcher (ride with a ship) */
 .camera-bar { position: absolute; z-index: 3; left: 14px; top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100% - 28px); }
@@ -499,6 +516,19 @@ li:hover > .open-btn, li.sel > .open-btn, .open-btn:focus-visible { opacity: 1; 
   background: rgba(6, 9, 14, .88); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--line-strong)); font: 12px var(--sans); color: var(--muted); }
 .obj-panel[data-type='defend'], .obj-panel[data-type='boss'] { --c: var(--fail); }
 .obj-panel[data-type='victory'] { --c: var(--ok); }
+.obj-panel[data-type='hold'] { --c: var(--fail); }
+/* pilot radar, bottom left: the enemies and the final enemy */
+.radar { position: absolute; z-index: 5; left: 14px; bottom: 40px; display: grid; justify-items: center; gap: 6px; pointer-events: none; }
+.radar canvas { border-radius: 50%; box-shadow: 0 0 0 1px rgba(120, 220, 255, .22), 0 8px 30px rgba(0, 0, 0, .5); }
+.radar-cap { display: grid; gap: 2px; max-width: 220px; padding: 5px 9px; border-radius: 6px; background: rgba(5, 8, 12, .78); text-align: center; font: 500 10px var(--mono); letter-spacing: .06em; color: var(--muted); }
+.radar-cap .hot { color: #ff8a7a; }
+.radar-cap b { font-weight: 600; color: #ffb0a6; }
+.radar-cap b.live { color: #ff5a4a; text-shadow: 0 0 8px rgba(255, 74, 58, .6); }
+.stage:has(.radar) .legend { display: none; } /* the radar takes the corner while flying */
+.obj-panel .op-route { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 210, 122, .18); font: 500 10px var(--mono); letter-spacing: .08em; color: #ffd27a; }
+.route-label { font-weight: 600; letter-spacing: .14em; background: rgba(5, 8, 12, .7); }
+.route-label.route-end { border-left-width: 2px; }
+.route-label.done { opacity: .35; text-decoration: line-through; }
 .obj-panel em { display: block; font: 600 10px var(--mono); letter-spacing: .22em; text-transform: uppercase; font-style: normal; color: var(--c); }
 .obj-panel b { display: block; margin: 3px 0; font: 600 15px var(--sans); color: #fff; }
 .obj-panel p { margin: 0 0 6px; line-height: 1.35; }

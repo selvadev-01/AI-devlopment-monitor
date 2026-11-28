@@ -34,17 +34,11 @@ export class BugHuntStory {
   attach() {
     const t = this.t;
     // a darker, redder sky: something is out there
-    this.prevSky = t.sky.material.color.clone();
-    this.prevDisc = t.disc.material.uniforms.uBright.value;
-    t.sky.material.color.set(0x8a7f88);
-    t.disc.material.uniforms.uBright.value = this.prevDisc * 0.8;
     this.tick = 1;
   }
 
   detach() {
     const t = this.t;
-    t.sky.material.color.copy(this.prevSky);
-    t.disc.material.uniforms.uBright.value = this.prevDisc;
     for (const [id, m] of this.marks) this.dropMarks(id, m);
     this.marks.clear();
     for (const rec of t.records.values()) rec.mat.uniforms.uInfest.value = 0;

@@ -34,10 +34,6 @@ export class ArmadaStory {
   // ------------------------------------------------------------------ lifecycle
   attach() {
     const t = this.t;
-    this.prevSky = t.sky.material.color.clone();
-    this.prevDisc = t.disc.material.uniforms.uBright.value;
-    t.sky.material.color.set(0x8c96ad);           // steel-blue war sky
-    t.disc.material.uniforms.uBright.value = this.prevDisc * 0.85;
     this.enemyGeo = new THREE.ConeGeometry(0.32, 1.15, 4);
     this.enemyGeo.rotateX(Math.PI / 2);          // nose along +z, like our ships
     this.enemyMat = new THREE.MeshStandardMaterial({ color: 0x3a0d10, emissive: 0xb01818, emissiveIntensity: 0.9, metalness: 0.5, roughness: 0.4 });
@@ -50,8 +46,6 @@ export class ArmadaStory {
 
   detach() {
     const t = this.t;
-    t.sky.material.color.copy(this.prevSky);
-    t.disc.material.uniforms.uBright.value = this.prevDisc;
     for (const m of this.marks.values()) { this.dropFort(m); this.dropSiege(m); }
     this.marks.clear();
     for (const o of this.skins) { o.removeFromParent(); disposeTree(o); }

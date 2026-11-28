@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.8
+- Every galaxy story has its own scene: sky, nebulae, ambient particles and a signature effect (comets, a hive haze with a red alarm while tests fail, far-off battle fire, an aurora, the turning rings of the loom). Switching tales cross-fades the scene with a title card.
+- A recurring nemesis born from failing tests, one per story (the Void Wraith, the Hive Queen, the Dread Admiral, the Blight, the Unraveller). It rises when tests fail, grows with each failure, is wounded by fixes, falls only when the tests pass, and if Claude stops with tests still failing it escapes and returns stronger next session. New endings and achievements.
+- Pilot mode flies a route: launch from the station, clear a waypoint for each folder Claude works in, reach the Front, fight the final battle against the nemesis (the real test result decides it), then fly home.
+- Pilot radar, bottom left: enemies, the final enemy, the next waypoint and the station, with distances.
+- Lighter on the machine: usage and history are read incrementally and in chunks, so the monitor no longer stalls Claude's hooks on big transcripts (worst stall 584 ms -> 59 ms, memory 781 MB -> 96 MB on a 242 MB transcript); the file watcher rescans only on source changes and spaces scans by their cost; the event log is trimmed at 32 MB.
+- Big projects (6,000 files): about twice the frame rate in Lite mode; hub files with hundreds of dependents no longer pile up hidden effects; big star systems no longer turn into white discs.
+- Fixed rare full-screen black frames (a shader NaN spread by bloom).
+
 ## 0.2.7
 - Galaxy stories: the same live session told five ways (Explorer, Bug Hunt, Armada, Terraform, Weaver), or Auto, which picks the tale that fits what Claude is doing. Story switcher in the top bar (`S`); a captain's log narrates each beat.
 - Spiral galaxy: top folders run along spiral arms from a bright core; files get a planet type by role (tests are ice worlds, UI ocean worlds, config gas giants…) and a size by lines of code.
