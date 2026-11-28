@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
-export const DEFAULT_SETTINGS = { alerts: true, doneAfterSec: 30 };
+// openOnStart: when Claude starts a session and no monitor page is open, open one in the browser
+export const DEFAULT_SETTINGS = { alerts: true, doneAfterSec: 30, openOnStart: false };
 
 /**
  * @param state   per-session memory: { turnStart, lastAlertAt, alertedTurn }
@@ -52,6 +53,7 @@ export function readSettings(dataDir) {
 export function writeSettings(dataDir, patch) {
   const next = { ...readSettings(dataDir) };
   if (typeof patch.alerts === 'boolean') next.alerts = patch.alerts;
+  if (typeof patch.openOnStart === 'boolean') next.openOnStart = patch.openOnStart;
   if (Number.isFinite(patch.doneAfterSec) && patch.doneAfterSec >= 0) next.doneAfterSec = Math.round(patch.doneAfterSec);
   fs.mkdirSync(dataDir, { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify(next, null, 2));

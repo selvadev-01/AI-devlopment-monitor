@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.7
+- Galaxy stories: the same live session told five ways (Explorer, Bug Hunt, Armada, Terraform, Weaver), or Auto, which picks the tale that fits what Claude is doing. Story switcher in the top bar (`S`); a captain's log narrates each beat.
+- Spiral galaxy: top folders run along spiral arms from a bright core; files get a planet type by role (tests are ice worlds, UI ocean worlds, config gas giants…) and a size by lines of code.
+- Lite mode for older laptops: only the files Claude works with are 3D planets, the rest are twinkling stars (about 10x fewer draw calls on a 2,000-file project). Auto turns it on for big projects or low-end machines; **Lite** button in the camera bar.
+- Camera: ride with Claude's ship or any subagent (`[` `]`, `0`–`9`), Back / Front / Side / Top views (`V`), zoom (`+` `-`, wheel).
+- A failing test's world is shot down by Claude's ship and rebuilt when the tests pass.
+- Game mode (`G`): the session as a mission in chapters, XP, rank, achievements, sounds, and pilot mode (`P`): fly the flagship through objectives drawn from Claude's moves (recon, defend, a boss battle the real test result decides).
+- Answer Claude from the game (opt-in, needs the decide hook): Allow / Deny permission prompts, pick a question's option, queue next orders Claude takes when it stops. Token- and origin-protected; without an open game page the terminal asks as usual.
+- `adm open-on-start on|off`: open the monitor in the browser when a Claude session starts and no monitor page is open.
+
 ## 0.2.6
 - First release on the VS Code Marketplace and Open VSX, as `selvadev.ai-dev-monitor`. Earlier builds were named `local.ai-dev-monitor`: uninstall that one, so two monitors don't compete for the same port.
 - The extension can install the Claude Code hooks itself:

@@ -12,6 +12,7 @@ import { scanProject, toRel, moduleFor } from './scanner.js';
 import { normalizeHook } from './normalize.js';
 import { listSessions, sessionEvents, maxEventId } from './history.js';
 import { decideAlert, notifyOS, readSettings, writeSettings } from './alerts.js';
+import { Decisions, sameOrigin } from './decisions.js';
 import { summarizeSession } from './summary.js';
 import { rememberTranscript, findTranscript, sessionUsage, readTranscript } from './usage.js';
 
@@ -55,6 +56,8 @@ const IGNORED_SEGMENTS = /(^|[\\/])(node_modules|\.git|dist|build|\.next|coverag
 
 let nextId = 1;
 let wss = null;
+// Answering Claude from the galaxy game (see decisions.js and hooks/decide.js)
+const decisions = new Decisions({ broadcast: (m) => { const s = JSON.stringify(m); for (const c of wss?.clients || []) if (c.trusted) c.send(s); } });
 let followKey = null;                 // project shown to clients that did not pick one
 const projects = new Map();           // key -> Project
 const sessionProject = new Map();     // Claude session id -> project key
@@ -385,6 +388,27 @@ const handler = async (req, res) => {
       res.writeHead(204).end();
       return;
     }
+    // ---- answering Claude from the game: only this server's own pages (Origin) with the token
+    if (url.pathname.startsWith('/api/decide') || url.pathname.startsWith('/api/answer') || url.pathname.startsWith('/api/presence') || url.pathname.startsWith('/api/orders')) {
+      if (req.method !== 'POST' || !sameOrigin(req.headers.origin, listenPort)) return json(res, 403, { ok: false });
+      if (!String(req.headers['content-type'] || '').includes('application/json')) return json(res, 415, { ok: false });
+      const body = JSON.parse(await readBody(req, 64 * 1024) || '{}');
+      const token = req.headers['x-adm-token'];
+      if (url.pathname === '/api/decide') { // from hooks/decide.js (no Origin): may wait for the game
+        if (body.kind === 'stop') return json(res, 200, { order: decisions.takeOrder()?.text || null });
+        return json(res, 200, { answer: await decisions.ask(body) });
+      }
+      if (!decisions.checkToken(token)) return json(res, 403, { ok: false });
+      if (url.pathname === '/api/presence') { decisions.presence(); return json(res, 200, { ok: true, pending: decisions.list(), orders: decisions.orders }); }
+      if (url.pathname === '/api/answer') return json(res, decisions.answer(body.id, body.answer, token) ? 200 : 409, { ok: true });
+      if (url.pathname === '/api/orders') { const o = decisions.queueOrder(body.text, token); return json(res, o ? 200 : 400, { ok: Boolean(o), order: o }); }
+      if (url.pathname === '/api/orders/cancel') return json(res, 200, { ok: decisions.cancelOrder(body.id, token) });
+      return json(res, 404, { ok: false });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/viewers') {
+      // monitor pages open right now (browser tab or the VS Code panel); not other socket clients
+      return json(res, 200, { pages: [...(wss?.clients || [])].filter((c) => c.isPage && c.readyState === 1).length });
+    }
     if (req.method === 'POST' && url.pathname === '/api/project') {
       const { root } = JSON.parse(await readBody(req));
       const p = projectFor(root, { exact: true });
@@ -513,6 +537,10 @@ export function startServer({ port = 7777, project, dataDir, silent = false } = 
         const p = dirParam ? projectFor(dirParam, { exact: true }) : projects.get(followKey) || null;
         if (dirParam && p) ws.projectKey = p.key; else ws.follow = true;
         ws.send(JSON.stringify(p ? p.hello() : { type: 'hello', project: null, graph: null, events: [], summary: null }));
+        // only this server's own pages get the token that answers Claude (a WebSocket ignores CORS)
+        ws.trusted = sameOrigin(req.headers.origin, port);
+        ws.isPage = Boolean(req.headers.origin); // a browser page sends an Origin; the extension's own socket does not
+        if (ws.trusted) ws.send(JSON.stringify({ type: 'decisions', token: decisions.token, pending: decisions.list(), orders: decisions.orders }));
       });
       if (project) setFollow(projectFor(project, { exact: true }));
       log(`[monitor] open http://localhost:${port}`);

@@ -2,7 +2,20 @@
 // when the turn was long; never for subagents; no repeated reminder after a "finished" alert.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decideAlert, DEFAULT_SETTINGS } from '../server/alerts.js';
+import { decideAlert, DEFAULT_SETTINGS, readSettings, writeSettings } from '../server/alerts.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+test('open on start is off by default and can be switched on', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adm-settings-'));
+  try {
+    assert.equal(readSettings(dir).openOnStart, false);
+    assert.equal(writeSettings(dir, { openOnStart: true }).openOnStart, true);
+    assert.equal(writeSettings(dir, { openOnStart: 'yes' }).openOnStart, true); // not a boolean: ignored
+    assert.equal(readSettings(dir).alerts, true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
 
 const S = DEFAULT_SETTINGS; // finished alert after 30 s
 const prompt = { kind: 'prompt' };

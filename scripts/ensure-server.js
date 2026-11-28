@@ -5,7 +5,24 @@
 // prints hook output, and does nothing if another program holds the port.
 const pi = process.argv.indexOf('--port');
 if (pi > -1) process.env.MONITOR_PORT = process.argv[pi + 1]; // read by serverctl.js when it loads
-const { health, ensureRunning, PORT } = await import('./serverctl.js');
+const { health, ensureRunning, PORT, monitorUrl } = await import('./serverctl.js');
+const { spawn } = await import('node:child_process');
+
+/** Open a URL in the default browser, detached (never waits for it). */
+function openBrowser(url) {
+  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]]
+    : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
+
+/** "Open on start" setting: show the monitor when a session starts and no monitor page is open. */
+async function openIfWanted(cwd) {
+  const get = (p) => fetch(`http://127.0.0.1:${PORT}${p}`, { signal: AbortSignal.timeout(1500) }).then((r) => r.json());
+  const settings = await get('/api/settings');
+  if (!settings?.openOnStart) return;
+  const { pages } = await get('/api/viewers').catch(() => ({ pages: 0 }));
+  if (!pages) openBrowser(monitorUrl(PORT, cwd || null));
+}
 
 const readStdin = () => new Promise((resolve) => {
   if (process.stdin.isTTY) return resolve('');
@@ -19,8 +36,10 @@ const readStdin = () => new Promise((resolve) => {
 try {
   let payload = null;
   try { payload = JSON.parse(await readStdin()); } catch { /* run by hand */ }
-  if (!(await health())) {
+  let up = Boolean(await health());
+  if (!up) {
     const h = await ensureRunning({ project: payload?.cwd });
+    up = Boolean(h);
     if (h && payload?.hook_event_name) {
       await fetch(`http://127.0.0.1:${PORT}/event`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
@@ -28,5 +47,6 @@ try {
       }).catch(() => {});
     }
   }
+  if (up && payload?.hook_event_name === 'SessionStart') await openIfWanted(payload.cwd).catch(() => {});
 } catch { /* a monitor problem must never disturb Claude */ }
 process.exit(0);

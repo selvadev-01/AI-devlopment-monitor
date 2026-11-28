@@ -6,6 +6,7 @@
 //   adm stop         stop a monitor started by adm / npm start (not the one inside VS Code)
 //   adm status       show whether it runs, where, and which projects it has seen
 //   adm alerts [on|off|test]  desktop notification + sound when Claude needs you
+//   adm open-on-start [on|off]  open the monitor in the browser when a Claude session starts
 //   adm doctor [--toast]      check hooks, monitor, the latest session, tokens, subagents, alerts
 // MONITOR_PORT picks another port (default 7777).
 import fs from 'node:fs';
@@ -78,6 +79,20 @@ switch (cmd) {
     }
     break;
   }
+  case 'open-on-start': {
+    const h = await health();
+    if (!h) { console.log(`No monitor running on port ${PORT}. Start it with: adm start`); break; }
+    const api = (p, body) => fetch(`http://127.0.0.1:${PORT}${p}`, body
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}).then((r) => r.json());
+    if (arg === 'on' || arg === 'off') {
+      const s = await api('/api/settings', { openOnStart: arg === 'on' });
+      console.log(`Open on start ${s.openOnStart ? 'on: a new Claude session opens the monitor in your browser when no monitor page is open' : 'off'}.`);
+    } else {
+      const s = await api('/api/settings');
+      console.log(`Open on start is ${s.openOnStart ? 'on' : 'off'}. Use: adm open-on-start on | off`);
+    }
+    break;
+  }
   case 'doctor': {
     const d = await import('../scripts/doctor.js');
     const repoVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -119,7 +134,7 @@ switch (cmd) {
     break;
   }
   case 'help': case '--help': case '-h':
-    console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 10).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+    console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 11).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
     break;
   default:
     console.error(`Unknown command "${cmd}". Run: adm help`);

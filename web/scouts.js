@@ -9,8 +9,13 @@ export class ScoutManager {
    * @param theme  needs root, agentPosition(), positionOf(fileId)
    * @param opts   make(color) -> {obj, trail, dispose()}, move(scout, goal, dt), lift (height above a file)
    */
-  constructor(theme, { make, move, lift = 3, place = null, tagHeight = 1.5 }) {
+  constructor(theme, { make, move, lift = 3, place = null, tagHeight = 1.5, spread = null, dieSeconds = 0.9, onDying = null }) {
+    // onDying(scout, dt, k 0..1): a theme's own exit (galaxy: fly back to the mothership), else shrink away
+    this.dieSeconds = dieSeconds;
+    this.onDying = onDying;
     this.tagHeight = tagHeight;
+    // spread(scout): scales the hover/orbit offsets, for themes whose ships grow with camera distance
+    this.spread = spread;
     this.theme = theme;
     this.make = make;
     this.move = move;
@@ -106,9 +111,10 @@ export class ScoutManager {
       const p = s.targetId && this.theme.positionOf(s.targetId);
       // Each scout keeps its own slot around a file, so two agents on the same file don't overlap.
       const a = s.phase + t * 0.25;
+      const k = this.spread ? this.spread(s) : 1;
       if (p && this.place) this.place(this.goal, p, s, i, t);
-      else if (p) this.goal.set(p.x + Math.cos(a) * 2.4, p.y + this.lift + (i % 3) * 1.4, p.z + Math.sin(a) * 2.4);
-      else this.goal.set(home.x + Math.cos(t * 0.6 + s.phase) * 6, home.y + 2, home.z + Math.sin(t * 0.6 + s.phase) * 6);
+      else if (p) this.goal.set(p.x + Math.cos(a) * 2.4 * k, p.y + (this.lift + (i % 3) * 1.4) * k, p.z + Math.sin(a) * 2.4 * k);
+      else this.goal.set(home.x + Math.cos(t * 0.6 + s.phase) * 6 * k, home.y + 2 * k, home.z + Math.sin(t * 0.6 + s.phase) * 6 * k);
       this.move(s, this.goal, dt);
       s.trail.push(s.obj.position);
       s.tag.position.copy(s.obj.position).setY(s.obj.position.y + this.tagHeight);
@@ -116,9 +122,10 @@ export class ScoutManager {
     }
     for (let i = this.dying.length - 1; i >= 0; i--) {
       const s = this.dying[i];
-      s.dying += dt / 0.9;
+      s.dying += dt / this.dieSeconds;
       s.trail.line.material.opacity = Math.max(0, 1 - s.dying);
-      s.obj.scale.multiplyScalar(0.92);
+      if (this.onDying) { this.onDying(s, dt, Math.min(1, s.dying)); s.trail.push(s.obj.position); }
+      else s.obj.scale.multiplyScalar(0.92);
       if (s.dying >= 1) {
         s.obj.removeFromParent(); s.trail.line.removeFromParent();
         s.dispose?.();

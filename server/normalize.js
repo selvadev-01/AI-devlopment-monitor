@@ -121,7 +121,11 @@ function preTool(base, tool, input) {
         launchType: input.subagent_type || 'general-purpose',
       };
     case 'AskUserQuestion': // Claude stops to ask the user something
-      return { ...base, kind: 'ask', detail: short(input.questions?.[0]?.question || 'Claude has a question', 120) };
+      return {
+        ...base, kind: 'ask', detail: short(input.questions?.[0]?.question || 'Claude has a question', 120),
+        // the choices, for the galaxy game's warp gates
+        options: (input.questions?.[0]?.options || []).map((o) => short(o.label || String(o), 40)).slice(0, 6),
+      };
     case 'WebFetch':
     case 'WebSearch':
       return { ...base, kind: 'web', detail: `${tool} ${short(input.url || input.query, 70)}` };
@@ -131,6 +135,7 @@ function preTool(base, tool, input) {
 }
 
 function postTool(base, tool, input, resp) {
+  if (tool === 'AskUserQuestion') return answered(base, input, resp);
   if (tool !== 'Bash' && tool !== 'PowerShell') return null; // other tools are fully described by PreToolUse
   const cmd = input.command || '';
   const text = responseText(resp);
@@ -149,4 +154,12 @@ function postTool(base, tool, input, resp) {
   const stderr = resp && typeof resp === 'object' ? String(resp.stderr || '') : '';
   const errored = interrupted || /\b(error|exception|not recognized|command not found)\b/i.test(stderr);
   return { ...base, kind: 'bash_result', ok: !errored, detail: `${errored ? 'Failed' : 'Done'}: ${short(cmd, 70)}` };
+}
+
+/** The user answered Claude's question: which option was picked (matched against the offered labels). */
+function answered(base, input, resp) {
+  const labels = (input.questions?.[0]?.options || []).map((o) => o.label || String(o));
+  const text = responseText(resp);
+  const picked = labels.find((l) => l && text.includes(l)) || null;
+  return { ...base, kind: 'answer', detail: picked ? `Answered: ${short(picked, 60)}` : 'Answered', choice: picked ? labels.indexOf(picked) : -1 };
 }

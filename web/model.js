@@ -45,6 +45,8 @@ export class GraphModel {
     this.agents = new Map();     // key ('start:<eventId>' until bound, then agent id) -> running subagent
     this.touched = new Map();    // module -> last time Claude or a subagent worked in it (focus mode)
     this.touchSeq = 0;
+    this.visited = new Set();    // files Claude read (the galaxy story marks them as surveyed)
+    this.route = [];             // modules in the order the main Claude worked in them (consecutive repeats dropped)
   }
 
   /** Big projects show only the modules in focus in full detail. */
@@ -65,6 +67,7 @@ export class GraphModel {
     if (reset) {
       this.modified.clear(); this.created.clear(); this.failing.clear(); this.colorOf.clear(); this.agents.clear();
       this.touched.clear();
+      this.visited.clear(); this.route.length = 0;
       this.familyOf?.clear();
     }
     this.name = g.name; this.root = g.root;
@@ -128,6 +131,8 @@ export class GraphModel {
     if (ev.node) this.addNode(ev.node);
     const mod = ev.file && this.nodes.get(ev.file)?.module;
     if (mod) this.touched.set(mod, ++this.touchSeq);
+    if (mod && !ev.agent && this.route[this.route.length - 1] !== mod) { this.route.push(mod); if (this.route.length > 200) this.route.shift(); }
+    if (ev.file && ev.kind === 'read') this.visited.add(ev.file);
     if (ev.file && (ev.kind === 'edit' || ev.kind === 'create')) {
       const prev = this.modified.get(ev.file) || { added: 0, removed: 0 };
       this.modified.set(ev.file, { added: prev.added + (ev.stats?.added || 0), removed: prev.removed + (ev.stats?.removed || 0) });

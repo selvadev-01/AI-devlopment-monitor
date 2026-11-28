@@ -35,6 +35,11 @@
           <button class="seg-btn" data-theme="neural" role="tab">Neural</button>
           <button class="seg-btn" data-theme="galaxy" role="tab">Galaxy</button>
         </div>
+        <button class="top-btn game-btn" id="game-btn" type="button" title="Game mode: chapters, XP, achievements, pilot mode (G)" aria-pressed="false" hidden>Game</button>
+        <label class="story-pick" id="story-pick" title="Which story the galaxy tells (S)" hidden>
+          <span>Story</span>
+          <select id="story" aria-label="Galaxy story"></select>
+        </label>
         <button class="cost" id="cost" type="button" hidden><b id="cost-usd">$0</b><span id="cost-tok">0 tok</span></button>
         <button class="top-btn" id="summary-btn" type="button" title="What Claude did in this session">Summary</button>
         <button class="bell" id="bell" type="button" aria-label="Needs-you alerts" aria-pressed="true">
@@ -73,8 +78,12 @@
       <div class="tooltip" id="tooltip" hidden></div>
       <div class="alert-banner" id="alert-banner" role="alert" hidden></div>
       <section class="summary" id="summary" aria-label="Session summary" hidden></section>
+      <div class="camera-bar">
+        <div class="ships" id="ships" role="toolbar" aria-label="Camera: ride with a ship"></div>
+        <div class="camctl" id="camctl" role="toolbar" aria-label="Camera angle and zoom"></div>
+      </div>
       <div class="legend" id="legend"></div>
-      <div class="hint"><kbd>/</kbd> search · <kbd>T</kbd> theme · <kbd>F</kbd> overview · <kbd>Space</kbd> replay · double-click opens a file</div>
+      <div class="hint"><kbd>/</kbd> search · <kbd>T</kbd> theme · <kbd>F</kbd> overview · <kbd>[</kbd><kbd>]</kbd> ships · <kbd>V</kbd> view · <kbd>S</kbd> story · <kbd>G</kbd> game · <kbd>P</kbd> pilot · <kbd>+</kbd><kbd>−</kbd> zoom · <kbd>Space</kbd> replay · double-click opens a file</div>
     </main>
 
     <section class="timeline" aria-label="Session replay">

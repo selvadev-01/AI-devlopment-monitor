@@ -316,3 +316,199 @@ li:hover > .open-btn, li.sel > .open-btn, .open-btn:focus-visible { opacity: 1; 
 .sum-usage b { font-weight: 600; color: var(--text); min-width: 56px; text-align: right; }
 .sum-foot { margin: 12px 0 0; font: 11px var(--mono); color: var(--faint); }
 .sum-empty { font: 12px var(--sans); color: var(--muted); }
+
+/* ---------------------------------------------------------------- galaxy story: captain's log */
+.story-log { --c: var(--prompt); position: absolute; z-index: 3; left: 50%; bottom: 44px; transform: translate(-50%, 8px); max-width: min(720px, calc(100% - 48px));
+  display: flex; align-items: baseline; gap: 12px; padding: 10px 18px; pointer-events: none; opacity: 0; transition: opacity .5s, transform .5s;
+  background: linear-gradient(90deg, transparent, rgba(4, 7, 11, .82) 12%, rgba(4, 7, 11, .82) 88%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--c) 35%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--c) 35%, transparent); }
+.story-log.on { opacity: 1; transform: translate(-50%, 0); }
+.story-log[data-tone='read'] { --c: var(--read); }
+.story-log[data-tone='edit'] { --c: var(--edit); }
+.story-log[data-tone='create'], .story-log[data-tone='ok'] { --c: var(--ok); }
+.story-log[data-tone='fail'] { --c: var(--fail); }
+.story-log[data-tone='bash'] { --c: var(--bash); }
+.story-log[data-tone='agent'] { --c: var(--agent); }
+.story-no { flex: 0 0 auto; font: 600 10px var(--mono); letter-spacing: .16em; color: var(--c); }
+.story-text { font: 400 14px/1.45 var(--sans); color: var(--text); letter-spacing: .01em; text-shadow: 0 1px 8px rgba(0, 0, 0, .8); }
+.story-caret { display: inline-block; width: 7px; height: 1em; margin-left: 2px; vertical-align: -2px; background: var(--c); animation: story-blink .7s steps(1) infinite; }
+@keyframes story-blink { 50% { opacity: 0; } }
+.stage.story-red::after, .stage.story-green::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; animation: story-edge 3.6s ease-out forwards; }
+.stage.story-red::after { box-shadow: inset 0 0 140px 10px color-mix(in srgb, var(--fail) 55%, transparent); animation-name: story-red; }
+.stage.story-green::after { box-shadow: inset 0 0 140px 10px color-mix(in srgb, var(--ok) 35%, transparent); }
+@keyframes story-edge { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes story-red { 0%, 24%, 48% { opacity: 1; } 12%, 36% { opacity: .25; } 100% { opacity: 0; } }
+@media (max-width: 760px) { .story-log { bottom: 12px; } .story-text { font-size: 12px; } }
+@media (prefers-reduced-motion: reduce) { .story-caret, .stage.story-red::after, .stage.story-green::after { animation: none; opacity: 0; } .story-log { transition: none; } }
+
+/* ---------------------------------------------------------------- ship switcher (ride with a ship) */
+.camera-bar { position: absolute; z-index: 3; left: 14px; top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100% - 28px); }
+.ships { display: flex; flex-wrap: wrap; gap: 6px; }
+.ship-chip { --c: var(--read); display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 99px; cursor: pointer;
+  font: 500 11px var(--mono); color: var(--muted); background: rgba(6, 9, 14, .78); border: 1px solid var(--line-strong); }
+.ship-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.ship-chip:hover { color: var(--text); border-color: color-mix(in srgb, var(--c) 55%, transparent); }
+.ship-chip.on { color: var(--text); border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, rgba(6, 9, 14, .9)); }
+.ship-chip.auto i { background: none; border: 1px solid var(--c); }
+.ship-chip:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.agents li { cursor: pointer; }
+.agents li.riding { background: color-mix(in srgb, var(--c) 12%, transparent); }
+
+/* ---------------------------------------------------------------- camera angle + zoom */
+.camctl { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(6, 9, 14, .78); border: 1px solid var(--line-strong); }
+.cam-btn { height: 24px; min-width: 24px; padding: 0 9px; border: 0; border-radius: 6px; background: none; cursor: pointer; font: 500 11px var(--mono); color: var(--muted); }
+.cam-btn:hover { color: var(--text); background: #151b26; }
+.cam-btn.on { color: var(--text); background: color-mix(in srgb, var(--read) 22%, #0c1119); }
+.cam-btn.zoom { font-size: 14px; padding: 0 8px; }
+.cam-btn.pct { min-width: 48px; color: var(--faint); }
+.cam-btn:focus-visible { outline: 2px solid var(--read); outline-offset: 1px; }
+.cam-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--line-strong); }
+
+/* ---------------------------------------------------------------- galaxy story switcher */
+.story-pick { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; font: 500 11px var(--mono); color: var(--muted); }
+.story-pick select { height: 26px; border: 0; border-radius: 4px; padding: 0 6px; background: #121722; color: var(--text); font: 500 12px var(--mono); cursor: pointer; }
+.story-pick select:focus-visible { outline: 2px solid var(--read); outline-offset: 1px; }
+
+/* ---------------------------------------------------------------- galaxy game mode */
+.game-btn.active { color: #ffd27a; border-color: color-mix(in srgb, #ffd27a 55%, transparent); }
+.game-hud { position: absolute; z-index: 4; left: 14px; top: 92px; width: 220px; padding: 10px 12px; border-radius: 8px;
+  background: rgba(6, 9, 14, .82); border: 1px solid color-mix(in srgb, #ffd27a 30%, var(--line-strong)); font: 500 11px var(--mono); color: var(--muted); }
+.gh-rank { display: flex; justify-content: space-between; align-items: baseline; }
+.gh-rank b { font: 600 13px var(--sans); color: #ffd27a; letter-spacing: .02em; }
+.gh-bar { height: 4px; margin: 7px 0 8px; border-radius: 2px; background: #1a2130; overflow: hidden; }
+.gh-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb347, #ffd27a); transition: width .6s; }
+.gh-row { display: flex; gap: 10px; align-items: center; }
+.gh-combo { margin-left: auto; color: #ff8a4a; font-weight: 700; }
+.gh-pilot { margin-top: 8px; width: 100%; height: 24px; border-radius: 5px; border: 1px solid var(--line-strong); background: #10151f; color: var(--text); font: 500 11px var(--mono); cursor: pointer; }
+.gh-pilot.on { border-color: var(--read); color: var(--read); }
+.game-card { position: absolute; z-index: 5; left: 50%; top: 22%; transform: translate(-50%, 10px); text-align: center; pointer-events: none; opacity: 0;
+  transition: opacity .6s, transform .6s; max-width: min(640px, calc(100% - 48px)); --c: #ffd27a; }
+.game-card.on { opacity: 1; transform: translate(-50%, 0); }
+.game-card[data-tone='ok'] { --c: var(--ok); }
+.game-card[data-tone='fail'] { --c: var(--fail); }
+.game-card small { font: 600 11px var(--mono); letter-spacing: .3em; text-transform: uppercase; color: var(--c); }
+.game-card h2 { margin: 6px 0 4px; font: 600 34px/1.1 var(--sans); color: #fff; letter-spacing: .01em; text-shadow: 0 2px 24px rgba(0, 0, 0, .9), 0 0 32px color-mix(in srgb, var(--c) 40%, transparent); }
+.game-card p { margin: 0; font: 400 14px/1.4 var(--sans); color: var(--muted); text-shadow: 0 1px 10px rgba(0, 0, 0, .9); }
+.game-toast { position: absolute; z-index: 6; left: 50%; top: 132px; transform: translate(-50%, -12px); display: grid; gap: 2px; text-align: center; padding: 10px 18px;
+  border-radius: 8px; background: rgba(20, 15, 4, .92); border: 1px solid #ffd27a; box-shadow: 0 0 30px rgba(255, 200, 90, .25); opacity: 0; pointer-events: none; transition: opacity .4s, transform .4s; }
+.game-toast.on { opacity: 1; transform: translate(-50%, 0); }
+.game-toast small { font: 600 10px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #ffd27a; }
+.game-toast b { font: 600 16px var(--sans); color: #fff; }
+.game-toast span { font: 12px var(--sans); color: var(--muted); }
+.game-holo { position: absolute; z-index: 5; left: 50%; bottom: 110px; transform: translateX(-50%); display: grid; gap: 4px; text-align: center; padding: 12px 20px; min-width: 280px; max-width: min(560px, calc(100% - 48px));
+  border-radius: 6px; --c: #7fe8ff; background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--c) 10%, transparent) 0 2px, transparent 2px 4px), rgba(4, 12, 18, .86);
+  border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); box-shadow: 0 0 24px color-mix(in srgb, var(--c) 25%, transparent); opacity: 0; pointer-events: none; transition: opacity .4s; }
+.game-holo.on { opacity: 1; animation: holo-flicker 2.4s infinite; }
+.game-holo[data-tone='ask'] { --c: #ffd27a; }
+.game-holo small { font: 600 10px var(--mono); letter-spacing: .25em; text-transform: uppercase; color: var(--c); }
+.game-holo b { font: 500 15px/1.35 var(--sans); color: #fff; }
+.game-holo span { font: 11px var(--mono); color: var(--muted); }
+@keyframes holo-flicker { 0%, 100% { opacity: 1; } 47% { opacity: 1; } 48% { opacity: .7; } 49% { opacity: 1; } }
+.game-report { position: absolute; z-index: 7; left: 50%; top: 50%; transform: translate(-50%, -46%); width: min(440px, calc(100% - 48px)); padding: 20px 22px; border-radius: 10px; cursor: pointer;
+  background: rgba(8, 11, 17, .95); border: 1px solid color-mix(in srgb, #ffd27a 45%, var(--line-strong)); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); opacity: 0; pointer-events: none; transition: opacity .5s, transform .5s; }
+.game-report.on { opacity: 1; transform: translate(-50%, -50%); pointer-events: auto; }
+.game-report small { font: 600 10px var(--mono); letter-spacing: .25em; text-transform: uppercase; color: #ffd27a; }
+.game-report h2 { margin: 4px 0 8px; font: 600 24px var(--sans); color: #fff; }
+.gr-end { margin: 0 0 8px; font: 13px/1.4 var(--sans); color: var(--text); }
+.gr-log { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; font: 11px/1.4 var(--mono); color: var(--muted); }
+.gr-log li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-prompt { margin: 0 0 12px; font: italic 13px/1.4 var(--sans); color: var(--muted); }
+.gr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gr-grid div { display: grid; padding: 8px; border-radius: 6px; background: #10151f; }
+.gr-grid b { font: 600 17px var(--mono); color: #fff; }
+.gr-grid span { font: 10px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.gr-rank { margin: 12px 0 0; font: 600 13px var(--sans); color: #ffd27a; }
+.gr-ach { margin: 6px 0 0; font: 12px var(--sans); color: var(--text); }
+.gr-close { display: block; margin-top: 10px; font: 10px var(--mono); color: var(--faint); text-align: right; }
+.xp-pop { font: 700 12px var(--mono); color: var(--c); text-shadow: 0 0 8px rgba(0, 0, 0, .9), 0 0 12px rgba(255, 200, 90, .5); white-space: nowrap; pointer-events: none; }
+.gate-label { font: 600 12px var(--mono); color: #fff; padding: 3px 9px; border-radius: 4px; background: rgba(6, 9, 14, .85); border: 1px solid var(--c); white-space: nowrap; }
+@media (max-width: 760px) { .game-hud { width: 170px; } .game-card h2 { font-size: 24px; } }
+@media (prefers-reduced-motion: reduce) { .game-holo.on { animation: none; } .game-card, .game-toast, .game-report { transition: none; } }
+
+/* ---------------------------------------------------------------- game: answering Claude */
+.gh-btns { display: flex; gap: 6px; margin-top: 8px; }
+.gh-btns .gh-pilot { margin-top: 0; flex: 1; }
+/* the pause screen: the scene dims and one card per answer is dealt (Y / N or 1-6, or click) */
+.game-decide { position: absolute; z-index: 6; inset: 0; display: grid; place-items: end center; padding: 0 16px 104px; --c: #7fe8ff; opacity: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 42%, transparent 22%, rgba(2, 5, 10, .74) 78%); transition: opacity .25s; }
+.game-decide[data-tone='ask'] { --c: #ffd27a; }
+.game-decide.on { opacity: 1; }
+.game-decide.picked { opacity: 0; transition: opacity .3s .22s; }
+.gd-box { display: grid; gap: 6px; justify-items: center; text-align: center; width: min(720px, 100%); pointer-events: none; }
+.game-decide.on .gd-box { pointer-events: auto; }
+.gd-box small { padding: 3px 10px; border-radius: 4px; background: rgba(6, 9, 14, .8); font: 600 11px var(--mono); letter-spacing: .3em; text-transform: uppercase; color: var(--c); }
+.gd-box h3 { margin: 0; font: 600 22px/1.2 var(--sans); color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, .9); overflow-wrap: anywhere; }
+.gd-box p { margin: 0; max-width: 100%; padding: 4px 10px; border-radius: 4px; background: rgba(6, 9, 14, .8); font: 12px/1.4 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.gd-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.gd-card { --k: var(--c); display: grid; gap: 4px; justify-items: center; align-content: center; width: 150px; min-height: 76px; padding: 12px 10px; border-radius: 8px; cursor: pointer; color: #fff;
+  background: color-mix(in srgb, var(--k) 14%, #0a0f17); border: 1px solid color-mix(in srgb, var(--k) 65%, transparent); box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
+  animation: gd-deal .35s both; animation-delay: calc(var(--i) * 60ms); transition: transform .15s, background .15s, opacity .25s; }
+.gd-card.ok { --k: var(--ok); }
+.gd-card.fail { --k: var(--fail); }
+.gd-card kbd { font-size: 11px; padding: 1px 7px; color: var(--k); border-color: color-mix(in srgb, var(--k) 55%, transparent); }
+.gd-card b { font: 600 14px/1.25 var(--sans); overflow-wrap: anywhere; }
+.gd-card span { font: 11px/1.3 var(--sans); color: var(--muted); }
+.gd-card:hover { transform: translateY(-3px); background: color-mix(in srgb, var(--k) 28%, #0a0f17); }
+.gd-card:focus-visible { outline: 2px solid var(--k); outline-offset: 2px; }
+.game-decide.picked .gd-card { opacity: 0; transform: translateY(10px) scale(.94); pointer-events: none; }
+.game-decide.picked .gd-card.pick { opacity: 1; transform: translateY(-6px) scale(1.08); background: color-mix(in srgb, var(--k) 45%, #0a0f17); box-shadow: 0 0 36px color-mix(in srgb, var(--k) 60%, transparent); }
+.gd-time { width: min(320px, 100%); height: 3px; margin-top: 8px; border-radius: 2px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.gd-time i { display: block; height: 100%; background: var(--c); transform-origin: left; }
+.gd-hint { font: 11px var(--mono); color: var(--muted); min-height: 14px; }
+@keyframes gd-deal { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
+.stage:has(.pilot-help) .game-decide { padding-bottom: 196px; } /* clear of the pilot bar */
+/* heavy feedback: the edges of the screen glow once in the beat's colour */
+.game-pulse { position: absolute; z-index: 4; inset: 0; pointer-events: none; opacity: 0; --c: #ffd27a; box-shadow: inset 0 0 120px 20px color-mix(in srgb, var(--c) 55%, transparent); }
+.game-pulse.on { animation: game-pulse .7s ease-out; }
+@keyframes game-pulse { 0% { opacity: .9; } 100% { opacity: 0; } }
+@media (max-width: 760px) { .gd-card { width: 124px; min-height: 80px; } .gd-box h3 { font-size: 18px; } }
+@media (prefers-reduced-motion: reduce) { .gd-card { animation: none; transition: none; } .game-decide, .game-decide.picked { transition: none; } .game-pulse.on { animation: none; } }
+.gate-label { pointer-events: auto; cursor: pointer; }
+.game-orders { position: absolute; z-index: 6; left: 14px; top: 200px; width: 300px; max-width: calc(100% - 28px); padding: 12px; border-radius: 8px; display: none;
+  background: rgba(8, 11, 17, .95); border: 1px solid color-mix(in srgb, #7fe8ff 40%, var(--line-strong)); }
+.game-orders.on { display: block; }
+.game-orders small { font: 600 10px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: #7fe8ff; }
+.game-orders p { margin: 4px 0 8px; font: 12px/1.4 var(--sans); color: var(--muted); }
+.go-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.go-presets button, .go-row button { height: 26px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--line-strong); background: #10151f; color: var(--text); font: 12px var(--sans); cursor: pointer; }
+.go-presets button:hover, .go-row button:hover { border-color: #7fe8ff; }
+.game-orders textarea { width: 100%; box-sizing: border-box; resize: vertical; background: #0c1018; color: var(--text); border: 1px solid var(--line-strong); border-radius: 5px; padding: 6px 8px; font: 13px var(--sans); }
+.go-row { display: flex; gap: 6px; margin-top: 6px; }
+.go-row .go-send { border-color: #7fe8ff; color: #bff3ff; }
+.game-orders ul { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.game-orders li { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 5px; background: #10151f; font: 12px var(--sans); color: var(--text); }
+.game-orders li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-orders li button { border: 0; background: none; color: var(--muted); cursor: pointer; }
+.game-orders em { display: block; margin-top: 8px; font: 12px var(--sans); color: var(--faint); }
+
+/* ---------------------------------------------------------------- pilot mode controls */
+.pilot-help { position: absolute; z-index: 5; left: 50%; bottom: 96px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; align-items: center;
+  max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 8px; background: rgba(4, 10, 16, .86); border: 1px solid color-mix(in srgb, var(--read) 45%, transparent);
+  font: 11px var(--mono); color: var(--muted); pointer-events: none; }
+.pilot-help b { color: var(--read); font-weight: 700; min-width: 72px; }
+.pilot-help span { display: inline-flex; gap: 3px; align-items: center; }
+.pilot-help kbd { font-size: 10px; padding: 1px 5px; color: var(--text); }
+
+.pilot-help em { flex-basis: 100%; text-align: center; font-style: normal; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pilot-help.paused { border-color: var(--fail); }
+.pilot-help .ph-alert { color: #ffb0a8; font-weight: 700; animation: holo-flicker 1.2s infinite; }
+.stage:has(.pilot-help) .game-holo { bottom: 200px; } /* pilot bar sits where the hologram usually is */
+
+/* ---------------------------------------------------------------- pilot campaign: objective + waypoint */
+.obj-panel { position: absolute; z-index: 5; right: 14px; top: 12px; width: 260px; padding: 10px 12px; border-radius: 8px; --c: #ffd27a;
+  background: rgba(6, 9, 14, .88); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--line-strong)); font: 12px var(--sans); color: var(--muted); }
+.obj-panel[data-type='defend'], .obj-panel[data-type='boss'] { --c: var(--fail); }
+.obj-panel[data-type='victory'] { --c: var(--ok); }
+.obj-panel em { display: block; font: 600 10px var(--mono); letter-spacing: .22em; text-transform: uppercase; font-style: normal; color: var(--c); }
+.obj-panel b { display: block; margin: 3px 0; font: 600 15px var(--sans); color: #fff; }
+.obj-panel p { margin: 0 0 6px; line-height: 1.35; }
+.obj-panel small { display: block; margin-top: 3px; font: 11px var(--mono); color: var(--muted); }
+.op-bar { height: 5px; border-radius: 3px; background: #1a2130; overflow: hidden; }
+.op-bar i { display: block; height: 100%; background: var(--c); transition: width .3s; }
+.op-bar.hull i { background: var(--read); }
+.op-ship { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font: 11px var(--mono); }
+.obj-arrow { position: absolute; z-index: 4; transform: translate(-50%, -50%); pointer-events: none; display: grid; justify-items: center; gap: 2px; --c: #ffd27a; }
+.obj-arrow.hot { --c: var(--fail); }
+.obj-arrow i { width: 14px; height: 14px; border: 2px solid var(--c); transform: rotate(45deg); box-shadow: 0 0 10px var(--c); }
+.obj-arrow.edge i { width: 0; height: 0; border: 0; border-left: 16px solid var(--c); border-top: 9px solid transparent; border-bottom: 9px solid transparent; transform: rotate(var(--rot)); box-shadow: none; filter: drop-shadow(0 0 6px var(--c)); }
+.obj-arrow span { font: 600 11px var(--mono); color: var(--c); text-shadow: 0 0 6px rgba(0, 0, 0, .9); }

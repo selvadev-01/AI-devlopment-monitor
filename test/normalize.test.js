@@ -44,3 +44,16 @@ test('test runner output gives pass/fail counts', () => {
   assert.equal(r.failed, 1);
   assert.deepEqual(r.failingFiles, ['tests/b.spec.ts']);
 });
+
+test('AskUserQuestion: the question carries its options, the answer which one was picked', () => {
+  const input = { questions: [{ question: 'Which scope?', options: [{ label: 'Small' }, { label: 'Full voyage' }] }] };
+  const q = pre('AskUserQuestion', input);
+  assert.equal(q.kind, 'ask');
+  assert.deepEqual(q.options, ['Small', 'Full voyage']);
+  const a = normalizeHook({ hook_event_name: 'PostToolUse', session_id: 's', tool_name: 'AskUserQuestion', tool_input: input, tool_response: { answers: { 'Which scope?': 'Full voyage' } } });
+  assert.equal(a.kind, 'answer');
+  assert.equal(a.choice, 1);
+  assert.equal(a.detail, 'Answered: Full voyage');
+  const none = normalizeHook({ hook_event_name: 'PostToolUse', session_id: 's', tool_name: 'AskUserQuestion', tool_input: input, tool_response: 'something else' });
+  assert.equal(none.choice, -1);
+});

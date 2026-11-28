@@ -3,6 +3,9 @@ import { GraphModel, displayName } from './model.js';
 import { Engine } from './engine.js';
 import { ReplayClock, TimelineUI, SPEEDS } from './replay.js';
 import { AGENT_COLORS } from './fx.js';
+import { STORIES, UPCOMING, DEFAULT_STORY } from './themes/stories/index.js';
+import { AUTO_ID } from './themes/stories/auto.js';
+import { DecideClient } from './game/decide.js';
 
 const $ = (id) => document.getElementById(id);
 const model = new GraphModel();
@@ -28,12 +31,12 @@ const ICONS = {
 const LABEL = {
   read: 'READ', search: 'SEARCH', edit: 'EDIT', create: 'CREATE', bash: 'BASH', bash_result: 'DONE',
   test_result: 'TESTS', agent_start: 'SUBAGENT', agent_stop: 'AGENT DONE', prompt: 'PROMPT', idle: 'IDLE',
-  session: 'SESSION', notify: 'NOTICE', web: 'WEB', other: 'TOOL', ask: 'QUESTION',
+  session: 'SESSION', notify: 'NOTICE', web: 'WEB', other: 'TOOL', ask: 'QUESTION', answer: 'ANSWER',
 };
 const NOW_COLORS = {
   read: 'var(--read)', search: 'var(--search)', edit: 'var(--edit)', create: 'var(--create)', bash: 'var(--bash)',
   bash_result: 'var(--bash)', test_ok: 'var(--ok)', test_fail: 'var(--fail)', bash_fail: 'var(--fail)',
-  agent_start: 'var(--agent)', agent_stop: 'var(--agent)', prompt: 'var(--prompt)', ask: 'var(--edit)',
+  agent_start: 'var(--agent)', agent_stop: 'var(--agent)', prompt: 'var(--prompt)', ask: 'var(--edit)', answer: 'var(--edit)',
 };
 
 const store = {
@@ -47,6 +50,9 @@ const tooltip = $('tooltip');
 const QUALITY = new URLSearchParams(location.search).get('quality') || store.get('adm-quality') || 'balanced';
 const engine = new Engine($('stage'), model, {
   quality: QUALITY,
+  onFollow: () => renderAgents(),
+  onCamera: () => renderCamCtl(),
+  onStoryShown: (id, auto) => showStoryLabel(id, auto),
   onOpen: (id) => openFile(id),
   onHover(id, px) {
     const n = id && model.nodes.get(id);
@@ -202,14 +208,82 @@ function setTheme(name) {
     b.setAttribute('aria-selected', String(b.dataset.theme === name));
   }
   renderLegend();
+  $('story-pick').hidden = name !== 'galaxy'; // only the galaxy tells stories
+  $('game-btn').hidden = name !== 'galaxy';
   if (model.nodes.size) engine.setTheme(name);
 }
+
+// ------------------------------------------------------------------ Lite (performance) mode
+engine.liteMode = ['auto', 'on', 'off'].includes(store.get('adm-lite')) ? store.get('adm-lite') : 'auto';
+// low-end: few CPU cores, little memory, or the "low" quality setting
+engine.lowEnd = QUALITY === 'low' || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+
+// ------------------------------------------------------------------ galaxy story switcher
+const storySel = $('story');
+const STORY_IDS = [AUTO_ID, ...STORIES.map((S) => S.id)];
+let story = STORY_IDS.includes(store.get('adm-story')) ? store.get('adm-story') : DEFAULT_STORY;
+engine.storyId = story;
+const autoOpt = document.createElement('option');
+autoOpt.value = AUTO_ID; autoOpt.textContent = 'Auto';
+autoOpt.title = 'Auto: the galaxy picks the story that fits what Claude is doing';
+storySel.replaceChildren(
+  autoOpt,
+  ...STORIES.map((S) => { const o = document.createElement('option'); o.value = S.id; o.textContent = S.title; o.title = S.blurb; return o; }),
+  ...UPCOMING.map((u) => { const o = document.createElement('option'); o.value = u.id; o.textContent = `${u.title} (soon)`; o.disabled = true; return o; }),
+);
+storySel.value = story;
+function setStory(id) {
+  if (!STORY_IDS.includes(id)) return;
+  story = id;
+  store.set('adm-story', id);
+  storySel.value = id;
+  storySel.title = id === AUTO_ID ? autoOpt.title : STORIES.find((S) => S.id === id).blurb;
+  engine.setStory(id);
+}
+/** In Auto, the option names the story being told ("Auto · Bug Hunt"). */
+function showStoryLabel(id, auto) {
+  const S = STORIES.find((x) => x.id === id);
+  autoOpt.textContent = auto && S ? `Auto · ${S.title}` : 'Auto';
+}
+storySel.addEventListener('change', () => setStory(storySel.value));
+
+// ------------------------------------------------------------------ galaxy game mode
+// answering Claude: present (and so answerable) only while the galaxy game is open and visible
+engine.decide = new DecideClient({
+  isActive: () => theme === 'galaxy' && gameOn && mode !== 'replay',
+  onChange: (msg) => engine.theme?.game?.syncDecisions(msg),
+});
+let gameOn = store.get('adm-game-on') !== 'off';
+engine.gameOn = gameOn;
+function setGame(on) {
+  gameOn = on;
+  store.set('adm-game-on', on ? 'on' : 'off');
+  $('game-btn').classList.toggle('active', on);
+  $('game-btn').setAttribute('aria-pressed', String(on));
+  engine.setGame(on);
+}
+$('game-btn').classList.toggle('active', gameOn);
+$('game-btn').setAttribute('aria-pressed', String(gameOn));
+$('game-btn').addEventListener('click', () => setGame(!gameOn));
 for (const b of document.querySelectorAll('.seg-btn')) b.addEventListener('click', () => setTheme(b.dataset.theme));
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, textarea, select, button')) return;
   if (e.key === '/' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); searchEl.focus(); searchEl.select(); return; }
   if (e.key === 't' || e.key === 'T') setTheme(THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length]);
-  if (e.key === 'f' || e.key === 'F') engine.overview();
+  if (e.key === 'f' || e.key === 'F') engine.overview(true);
+  if (e.key === ']' || e.key === '[') engine.cycleFollow(e.key === ']' ? 1 : -1);
+  if (e.key === 'v' || e.key === 'V') engine.cycleView(e.shiftKey ? -1 : 1);
+  if ((e.key === 'g' || e.key === 'G') && theme === 'galaxy') setGame(!gameOn);
+  if ((e.key === 'p' || e.key === 'P') && theme === 'galaxy' && engine.theme?.game) engine.theme.game.pilot.toggle();
+  if ((e.key === 's' || e.key === 'S') && theme === 'galaxy') {
+    setStory(STORY_IDS[(STORY_IDS.indexOf(story) + (e.shiftKey ? -1 : 1) + STORY_IDS.length) % STORY_IDS.length]);
+  }
+  if (e.key === '+' || e.key === '=') engine.zoomBy(0.8);
+  if (e.key === '-' || e.key === '_') engine.zoomBy(1.25);
+  if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const keys = [null, ...engine.followables().map((f) => f.key)];
+    if (+e.key < keys.length) engine.setFollow(keys[+e.key]);
+  }
   if (e.key === ' ') { e.preventDefault(); togglePlay(); }
   if (e.key === 'Escape') { if (!summaryEl.hidden) { summaryEl.hidden = true; return; } goLive(); }
   if (mode === 'replay' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -317,6 +391,7 @@ const agentColor = (i) => AGENT_COLORS[(i ?? 0) % AGENT_COLORS.length];
 
 function renderAgents() {
   const list = [...model.agents.values()];
+  renderShips();
   $('agent-count').textContent = list.length;
   if (!list.length) { $('agents').innerHTML = '<li class="empty">No subagents running</li>'; return; }
   $('agents').replaceChildren(...list.map((a) => {
@@ -339,8 +414,73 @@ function renderAgents() {
     li.title = `${a.type}: ${a.label || ''}
 ${a.last || ''}${a.file ? `
 Click to fly to ${a.file}` : ''}`;
-    if (a.file) li.addEventListener('click', () => engine.focusFile(a.file));
+    li.title = `${a.type}: ${a.label || ''}\n${a.last || ''}\nClick to ride with this subagent (click again: auto camera)`;
+    li.classList.toggle('riding', engine.follow === a.key);
+    li.addEventListener('click', () => engine.setFollow(engine.follow === a.key ? null : a.key));
     return li;
+  }));
+}
+
+/** Camera angle presets + zoom, under the ship switcher. */
+const VIEW_LABELS = { free: 'Free', back: 'Back', front: 'Front', side: 'Side', top: 'Top' };
+function renderCamCtl() {
+  const bar = $('camctl');
+  const views = Object.keys(VIEW_LABELS).map((v) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cam-btn' + (engine.view === v ? ' on' : '');
+    b.textContent = VIEW_LABELS[v];
+    b.title = v === 'free' ? 'Free camera: drag to orbit (V cycles views)' : `${VIEW_LABELS[v]} view${engine.follow ? ' of the ship you ride with' : ''} (V cycles views)`;
+    b.setAttribute('aria-pressed', String(engine.view === v));
+    b.addEventListener('click', () => engine.setView(v));
+    return b;
+  });
+  const sep = document.createElement('span'); sep.className = 'cam-sep';
+  // Lite (performance) mode: Auto / On / Off
+  const lite = document.createElement('button');
+  lite.type = 'button';
+  const liteOn = Boolean(engine.theme?.lite);
+  lite.className = 'cam-btn lite' + (liteOn ? ' on' : '');
+  lite.textContent = `Lite: ${engine.liteMode === 'auto' ? `Auto${liteOn ? ' (on)' : ''}` : engine.liteMode === 'on' ? 'On' : 'Off'}`;
+  lite.title = 'Lite mode: only the files Claude works with are 3D planets, the rest are stars. Lighter on older laptops. Auto turns it on for big projects or low-end machines.';
+  lite.addEventListener('click', () => {
+    const next = { auto: 'on', on: 'off', off: 'auto' }[engine.liteMode] || 'auto';
+    store.set('adm-lite', next);
+    engine.setLite(next);
+  });
+  const sep2 = document.createElement('span'); sep2.className = 'cam-sep';
+  const zoomBtn = (txt, f, title) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'cam-btn zoom'; b.textContent = txt; b.title = title;
+    b.addEventListener('click', f);
+    return b;
+  };
+  const pct = document.createElement('button');
+  pct.type = 'button'; pct.className = 'cam-btn pct';
+  pct.textContent = `${Math.round(100 / engine.zoom)}%`;
+  pct.title = 'Zoom level (click to reset)';
+  pct.addEventListener('click', () => engine.resetZoom());
+  bar.replaceChildren(...views, sep2, lite, sep,
+    zoomBtn('−', () => engine.zoomBy(1.25), 'Zoom out (- key or mouse wheel)'), pct,
+    zoomBtn('+', () => engine.zoomBy(0.8), 'Zoom in (+ key or mouse wheel)'));
+}
+
+/** Ship switcher on the stage: Auto (story camera), Claude, then one chip per running subagent. */
+function renderShips() {
+  const items = [{ key: null, type: 'Auto', label: 'Automatic camera: follows the story' }, ...engine.followables()];
+  $('ships').replaceChildren(...items.map((f, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ship-chip' + (engine.follow === f.key ? ' on' : '') + (f.key === null ? ' auto' : '');
+    b.style.setProperty('--c', f.key === 'main' ? 'var(--read)' : f.key === null ? 'var(--muted)' : agentColor(f.color));
+    b.title = `${f.label || f.type}${i < 10 ? ` · key ${i}` : ''}`;
+    const dot = document.createElement('i');
+    const name = document.createElement('span');
+    name.textContent = f.type;
+    b.append(dot, name);
+    b.setAttribute('aria-pressed', String(engine.follow === f.key));
+    b.addEventListener('click', () => engine.setFollow(f.key));
+    return b;
   }));
 }
 
@@ -597,6 +737,7 @@ async function startReplay(key, frac = 0) {
   replayRoot = r.root || g.root;
   selectedKey = key;
   mode = 'replay';
+  engine.replaying = true;
   pending = 0;
   timeline.setPending(0);
   rclock.load(r.events);
@@ -658,6 +799,7 @@ function togglePlay() {
 async function goLive() {
   if (mode === 'live') return;
   mode = 'live';
+  engine.replaying = false;
   rclock.playing = false;
   seekQueued = null;
   pending = 0;
@@ -969,10 +1111,13 @@ function connect() {
     else if (msg.type === 'graph') onGraph(msg);
     else if (msg.type === 'event') onEvent(msg);
     else if (msg.type === 'alert') showAlert(msg.event.alert); // test alert
+    else engine.decide.handle(msg); // answering Claude from the game (decisions, orders)
   };
 }
 
 setTheme(theme);
+renderCamCtl();
+renderShips();
 timeline.setMode('live', false);
 timeline.setSpeed(rclock.speed);
 refreshSessions();

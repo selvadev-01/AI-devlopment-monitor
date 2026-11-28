@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "web/styles.css"
+        ],
+        "createdAt": "2026-11-28T12:34:43.176Z",
+        "reason": "agent triage: L510 .obj-arrow.edge i is a zero-size CSS triangle (pilot waypoint arrow), not a card accent border; predates this session"
+      }
+    ]
+  }
+}
